@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://*.supabase.co; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://*.supabase.co; img-src data:; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <title>Register Platform</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -123,32 +123,39 @@ const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
 const unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
 const mkcode=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
-const showEmb=()=>{const e=$('#emb');if(!e||!e.hidden)return;e.hidden=false;e.textContent='Your browser blocked the small location window. Allow pop-ups for this site, or ';const a=document.createElement('a');a.href=location.href;a.target='_blank';a.rel='noopener';a.textContent='open it in its own tab';e.appendChild(a);e.append('.')};
 const framed=()=>{try{return window.self!==window.top}catch(e){return true}};
-const geoOk=()=>{try{return document.featurePolicy?document.featurePolicy.allowsFeature('geolocation'):true}catch(e){return true}};
+const needHttps=(proto,host)=>proto==='http:'&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);
+if(needHttps(location.protocol,location.hostname))location.replace('https://'+location.host+location.pathname+location.search+location.hash);
 const ACCMAX=200;
-const locErr=e=>{const m=String(e&&e.message||'');
- if(!window.isSecureContext||/secure origin/i.test(m))return 'This page is not on a secure (https) link, so the phone refuses to share its location. Open the https address of the site.';
- if(/policy|disabled in this document/i.test(m)||framed())return 'Location is blocked inside this page. Tap \u201cAllow location\u201d and a small window will open to share it.';
+const showEmb=()=>{const e=$('#emb');if(!e||!e.hidden)return;e.hidden=false;e.textContent='This page is inside another page. If location stays blocked, the owner of the main site must add allow="geolocation" to the frame that shows it, or you can ';const a=document.createElement('a');a.href=location.href;a.target='_blank';a.rel='noopener';a.textContent='open it in its own tab';e.appendChild(a);e.append('.')};
+const locErr=e=>{const m=String(e&&e.message||''),c=e&&e.code;
+ if(!window.isSecureContext||/secure origin/i.test(m))return 'This page is not on a secure (https) link, so the browser refuses to share your location. Open the https address of the site.';
+ if(/policy|disabled in this document/i.test(m)){showEmb();return 'This page is inside another page that blocks location. The owner of the main site must allow it (allow="geolocation" on the frame), or open this page in its own tab.'}
+ if(c===1&&framed()){showEmb();return 'Location was denied. If this page is inside another site, that site must allow location for it. Otherwise allow location for this site in your browser settings, then tap \u201cAllow location\u201d again.'}
  if(/FBAN|FBAV|Instagram|WhatsApp|MicroMessenger|Line\/|Telegram|TikTok|Snapchat|; wv\)/i.test(navigator.userAgent))return 'You are using an app\u2019s built-in browser, which blocks location. Open this link in Chrome or Safari instead.';
- if(e&&e.code===1)return 'Location is blocked. In Chrome tap the lock icon > Permissions > Location > Allow. If it is already allowed, also check your phone: Settings > Location must be ON (Precise), and your browser app must be allowed to use location. Then reload this page.';
- return 'Could not get your location. Turn on GPS and try again.'};
-const getPos=()=>new Promise((res,rej)=>{if(!navigator.geolocation)return rej(Error('This phone cannot share its location.'));navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),e=>rej(Error(locErr(e))),{enableHighAccuracy:true,timeout:15000,maximumAge:0})});
-let locId=null,lastPos=null,locPopup=null;
+ if(c===1)return 'Location permission was denied. Tap the lock icon next to the address > Location > Allow, then tap \u201cAllow location\u201d again. On a phone, also make sure Location is ON in Settings.';
+ if(c===2)return 'Your device could not work out where you are. Turn on Location / GPS (and Wi-Fi), then tap \u201cAllow location\u201d again.';
+ if(c===3)return 'Finding your location took too long. Move near a window or outside, check your signal, and tap \u201cAllow location\u201d again.';
+ return 'Could not get your location. Tap \u201cAllow location\u201d to try again.'};
+let lastPos=null,permState='unknown',permAsked=false,locBusy=false;
+// the browser's own geolocation API; if the precise (GPS) try times out or is unavailable, one quick retry with the rough (Wi-Fi) method, which laptops use
+const getPos=()=>new Promise((res,rej)=>{
+ if(!window.isSecureContext)return rej(Object.assign(Error(locErr({code:0,message:'secure origin'})),{code:0}));
+ if(!navigator.geolocation)return rej(Error('This device or browser cannot share its location.'));
+ const ok=p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()});
+ const fail=e=>{if(e&&e.code===1)permState='denied';rej(Object.assign(Error(locErr(e)),{code:e&&e.code}))};
+ navigator.geolocation.getCurrentPosition(ok,e=>{if(e&&(e.code===2||e.code===3))navigator.geolocation.getCurrentPosition(ok,fail,{enableHighAccuracy:false,timeout:10000,maximumAge:60000});else fail(e)},{enableHighAccuracy:true,timeout:15000,maximumAge:0})});
 const locOk=()=>!!lastPos&&lastPos.acc<=ACCMAX;
-const locMsg=()=>lastPos?(locOk()?'📍 Location ready (about '+Math.round(lastPos.acc)+' m accuracy)':'📍 Your device can only find your location roughly ('+Math.round(lastPos.acc)+' m). Use a phone with GPS.'):(framed()&&!geoOk()?'📍 Tap \u201cAllow location\u201d below. A small window opens to share your location.':'📍 Getting your location… allow it if asked');
+const locMsg=()=>lastPos?(locOk()?'📍 Location ready (about '+Math.round(lastPos.acc)+' m accuracy)':'📍 Your device can only find your location roughly ('+Math.round(lastPos.acc)+' m). Use a phone with GPS.'):permState==='granted'?'📍 Getting your location…':permState==='denied'?'📍 Location is blocked for this site. Tap the lock icon next to the address > Location > Allow, then tap \u201cAllow location\u201d.':'📍 Tap \u201cAllow location\u201d so we can confirm you are in class.';
 const showLoc=txt=>{const e=$('#loc');if(e)e.textContent=txt||locMsg();const ab=$('#allowloc');if(ab)ab.hidden=locOk()};
 const locBox=()=>`<p class="s" id="loc" style="text-align:center">${locMsg()}</p><button class="sm g" id="allowloc" data-a="allowloc" ${locOk()?'hidden':''}>Allow location</button>`;
-const startLoc=()=>{if(locId!==null||!navigator.geolocation)return;locId=navigator.geolocation.watchPosition(p=>{lastPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};showLoc()},e=>{if(!locOk())showLoc((framed()&&!geoOk())?locMsg():'📍 '+locErr(e))},{enableHighAccuracy:true,maximumAge:5000})};
-const stopLoc=()=>{if(locId!==null){navigator.geolocation.clearWatch(locId);locId=null}};
-const posNow=()=>lastPos&&lastPos.acc<=ACCMAX&&(lastPos.via==='popup'?Date.now()-lastPos.at<18e4:locId!==null)?Promise.resolve(lastPos):getPos();
-const openLocWin=()=>{locPopup=window.open(location.href.split('#')[0].split('?')[0]+'?locpop=1','locpop','width=440,height=400');if(!locPopup){showEmb();throw Error('Your browser blocked the small location window. Allow pop-ups for this site, then tap Allow location again.')}showLoc('📍 A small window opened. Choose Allow there.')};
-const POPUP=new URLSearchParams(location.search).get('locpop')==='1'&&!!window.opener;
-const popLoc=async()=>{document.body.innerHTML='<main style="padding:30px 18px;text-align:center"><h2>📍 Sharing your location</h2><p id="pm">Choose Allow when your browser asks.</p></main>';const say=t=>{const e=document.getElementById('pm');if(e)e.textContent=t};
- try{const pos=await getPos();window.opener.postMessage({t:'loc',pos},location.origin);say('Done. This window will close.');setTimeout(()=>window.close(),500)}catch(e){try{window.opener.postMessage({t:'locerr',msg:e.message},location.origin)}catch(x){}say(e.message)}};
-addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==locPopup||!e.data)return;const d=e.data,q=d.pos;
- if(d.t==='loc'&&q&&[q.lat,q.lng,q.acc].every(x=>typeof x==='number'&&isFinite(x))&&Math.abs(q.lat)<=90&&Math.abs(q.lng)<=180){lastPos={lat:q.lat,lng:q.lng,acc:q.acc,via:'popup',at:Date.now()};showLoc()}
- else if(d.t==='locerr'){showLoc('📍 '+String(d.msg||'Could not get your location').slice(0,220))}});
+// already allowed earlier? then fetch quietly (the browser does not ask again). Never asks by itself.
+const fetchQuiet=()=>{if(locBusy||(lastPos&&Date.now()-lastPos.at<9e4))return;locBusy=true;getPos().then(p=>{lastPos=p;showLoc()},e=>showLoc('📍 '+e.message)).finally(()=>{locBusy=false})};
+const initLoc=()=>{if(permState==='granted')return fetchQuiet();if(permAsked||!navigator.permissions||!navigator.geolocation)return;permAsked=true;
+ navigator.permissions.query({name:'geolocation'}).then(r=>{const sync=()=>{permState=r.state;if(r.state==='granted')fetchQuiet();showLoc()};r.onchange=sync;sync()}).catch(()=>{permAsked=false})};
+const posNow=async()=>{if(lastPos&&lastPos.acc<=ACCMAX&&Date.now()-lastPos.at<9e4)return lastPos;
+ if(permState==='granted'||lastPos){lastPos=await getPos();return lastPos}
+ throw Error('Tap \u201cAllow location\u201d first, then try again.')};
 const dev=()=>{let d='';try{d=localStorage.getItem('dv')||''}catch(e){}if(d.length<20){d=b64(rnd(24)).replace(/[+/=]/g,'x');try{localStorage.setItem('dv',d)}catch(e){}}return d};
 const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const needAcc=p=>{if(!p||!(p.acc<=ACCMAX))throw Error('Your device can only find your location roughly'+(p&&p.acc?' (about '+Math.round(p.acc)+' m off)':'')+'. Use a phone with GPS, turn on precise location, and try again.')};
@@ -271,7 +278,7 @@ const back=(t,a)=>`<button class="g" data-a="${a}">${t}</button>`;
 const hhmm=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 
 async function render(){
- const a=$('#app');a.className='s-'+scr;if(scr!=='code'&&scr!=='repHome'&&scr!=='class')stopLoc();else startLoc();
+ const a=$('#app');a.className='s-'+scr;if(scr==='code'||scr==='repHome'||scr==='class')initLoc();
  if(scr==='welcome'){const rows=[['A','Ama Mensah'],['K','Kojo Boateng'],['E','Esi Owusu'],['Y','Yaw Darko']];
   a.innerHTML=`<div class="hero"><i class="fl" style="left:6%;top:4%">⏰</i><i class="fl" style="right:6%;top:4%;animation-delay:-1.5s">✅</i>
   <span class="kick">Student attendance</span>
@@ -330,8 +337,8 @@ const act={
   const pv=await api.replaceRoster(rows,false),first=!(pv.kept+pv.removed);
   if(pv.removed>0&&!confirm('This REPLACES your class list with the '+rows.length+' students in the new file.\n\n'+pv.added+' new, '+pv.kept+' kept, '+pv.removed+' removed.\nRemoved students lose their account and attendance marks.\n\nContinue?')){note('Cancelled. Your class list was not changed.');return render()}
   const r=await api.replaceRoster(rows,true);editRt=false;note((first?'Class list saved: ':'Class list replaced: ')+rows.length+' students ('+r.added+' new, '+r.kept+' kept, '+r.removed+' removed). For example '+rows[0].sid+', '+rows[0].name+'.'+(sk.length?' '+sk.length+' row(s) skipped, e.g. '+sk.slice(0,3).join('; ')+'.':''),'ok');render()},
- async allowloc(){startLoc();if(framed()&&!geoOk()){openLocWin();return}
-  try{lastPos=await getPos();showLoc()}catch(e){if(framed()){openLocWin();return}showLoc('📍 '+e.message)}},
+ async allowloc(){if(locBusy)return;locBusy=true;showLoc('📍 Getting your location… choose Allow if your browser asks');
+  try{lastPos=await getPos();permState='granted';showLoc()}catch(e){showLoc('📍 '+e.message)}finally{locBusy=false}},
  async chkid(){const id=normId($('#tid').value);if(!id)throw Error('Type a student ID to check');const r=await api.lookup(me.cls,id);note(r?id+' is on the class list: '+r.name+'.':id+' is NOT on the class list. Check the spelling, or check the ID column in your Excel file.',r?'ok':'er');render()},
  async addc(){const names=[...new Set($('#cn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];if(!names.length)throw Error('Enter at least one course name');if(names.some(n=>n.length>80))throw Error('Course names must be 80 characters or less');if(names.length>20)throw Error('Add 20 courses at most at a time');
   await api.addCourses(names);note(names.length+(names.length>1?' courses added':' course added'),'ok');render()},
@@ -360,7 +367,8 @@ setInterval(()=>document.querySelectorAll('[data-live]').forEach(async el=>{
  const left=+el.dataset.exp-Date.now();
  if(left<=0)return finish('The 60-second code has cleared.');
  el.style.setProperty('--p',Math.max(0,Math.min(1,left/6e4)));const cd=el.nextElementSibling;if(cd)cd.textContent='Code clears in '+Math.ceil(left/1e3)+'s'}),1000);
-if(POPUP)popLoc();else{
+{
+if(!window.isSecureContext)showErr('This page is not on a secure (https) link, so location sharing cannot work. Open the https address of the site.');
 if(CFG.url&&CFG.key&&!window.supabase)showErr('Could not load the Supabase library, so the site is running in demo mode. Check the internet connection, or whether something is blocking cdn.jsdelivr.net.');
 else if(live)sb.rpc('lookup_student',{p_class:'x',p_sid:'x'}).then(r=>{if(r.error)showErr('Cannot reach the database: '+r.error.message+'. If this mentions permission or not found, check the Supabase link and run update-no-accounts.sql.')},e=>showErr('Cannot reach the database: '+e.message));
 render()}
