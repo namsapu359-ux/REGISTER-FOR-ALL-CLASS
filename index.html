@@ -123,23 +123,35 @@ const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
 const unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
 const mkcode=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
-const showEmb=()=>{const e=$('#emb');if(!e||!e.hidden)return;e.hidden=false;e.textContent='Location is blocked because this page is inside another page. The owner of the main site must allow location for it (allow="geolocation" on the frame), or ';const a=document.createElement('a');a.href=location.href;a.target='_blank';a.rel='noopener';a.textContent='open it in its own tab';e.appendChild(a);e.append('.')};
+const showEmb=()=>{const e=$('#emb');if(!e||!e.hidden)return;e.hidden=false;e.textContent='Your browser blocked the small location window. Allow pop-ups for this site, or ';const a=document.createElement('a');a.href=location.href;a.target='_blank';a.rel='noopener';a.textContent='open it in its own tab';e.appendChild(a);e.append('.')};
+const framed=()=>{try{return window.self!==window.top}catch(e){return true}};
+const geoOk=()=>{try{return document.featurePolicy?document.featurePolicy.allowsFeature('geolocation'):true}catch(e){return true}};
+const ACCMAX=200;
 const locErr=e=>{const m=String(e&&e.message||'');
  if(!window.isSecureContext||/secure origin/i.test(m))return 'This page is not on a secure (https) link, so the phone refuses to share its location. Open the https address of the site.';
- if(/policy|disabled in this document/i.test(m)||window.self!==window.top){showEmb();return 'This page is open inside another page or app, which blocks location even when your browser allows it. Open the site in its own browser tab (Chrome or Safari) and try again.'}
+ if(/policy|disabled in this document/i.test(m)||framed())return 'Location is blocked inside this page. Tap \u201cAllow location\u201d and a small window will open to share it.';
  if(/FBAN|FBAV|Instagram|WhatsApp|MicroMessenger|Line\/|Telegram|TikTok|Snapchat|; wv\)/i.test(navigator.userAgent))return 'You are using an app\u2019s built-in browser, which blocks location. Open this link in Chrome or Safari instead.';
  if(e&&e.code===1)return 'Location is blocked. In Chrome tap the lock icon > Permissions > Location > Allow. If it is already allowed, also check your phone: Settings > Location must be ON (Precise), and your browser app must be allowed to use location. Then reload this page.';
  return 'Could not get your location. Turn on GPS and try again.'};
 const getPos=()=>new Promise((res,rej)=>{if(!navigator.geolocation)return rej(Error('This phone cannot share its location.'));navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),e=>rej(Error(locErr(e))),{enableHighAccuracy:true,timeout:15000,maximumAge:0})});
-let locId=null,lastPos=null;
-const locBox=()=>`<p class="s" id="loc" style="text-align:center">${locMsg()}</p><button class="sm g" id="allowloc" data-a="allowloc" ${lastPos&&lastPos.acc<=60?'hidden':''}>Allow location</button>`;
-const locMsg=()=>lastPos?(lastPos.acc<=60?'📍 Location ready':'📍 Getting a more accurate location…'):'📍 Getting your location… allow it if asked';
-const startLoc=()=>{if(locId!==null||!navigator.geolocation)return;locId=navigator.geolocation.watchPosition(p=>{lastPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};const e=$('#loc');if(e)e.textContent=locMsg();const ab=$('#allowloc');if(ab)ab.hidden=lastPos.acc<=60},e=>{const x=$('#loc');if(x)x.textContent='📍 '+locErr(e)},{enableHighAccuracy:true,maximumAge:5000})};
+let locId=null,lastPos=null,locPopup=null;
+const locOk=()=>!!lastPos&&lastPos.acc<=ACCMAX;
+const locMsg=()=>lastPos?(locOk()?'📍 Location ready (about '+Math.round(lastPos.acc)+' m accuracy)':'📍 Your device can only find your location roughly ('+Math.round(lastPos.acc)+' m). Use a phone with GPS.'):(framed()&&!geoOk()?'📍 Tap \u201cAllow location\u201d below. A small window opens to share your location.':'📍 Getting your location… allow it if asked');
+const showLoc=txt=>{const e=$('#loc');if(e)e.textContent=txt||locMsg();const ab=$('#allowloc');if(ab)ab.hidden=locOk()};
+const locBox=()=>`<p class="s" id="loc" style="text-align:center">${locMsg()}</p><button class="sm g" id="allowloc" data-a="allowloc" ${locOk()?'hidden':''}>Allow location</button>`;
+const startLoc=()=>{if(locId!==null||!navigator.geolocation)return;locId=navigator.geolocation.watchPosition(p=>{lastPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};showLoc()},e=>{if(!locOk())showLoc((framed()&&!geoOk())?locMsg():'📍 '+locErr(e))},{enableHighAccuracy:true,maximumAge:5000})};
 const stopLoc=()=>{if(locId!==null){navigator.geolocation.clearWatch(locId);locId=null}};
-const posNow=()=>lastPos&&locId!==null&&lastPos.acc<=60?Promise.resolve(lastPos):getPos();
+const posNow=()=>lastPos&&lastPos.acc<=ACCMAX&&(lastPos.via==='popup'?Date.now()-lastPos.at<18e4:locId!==null)?Promise.resolve(lastPos):getPos();
+const openLocWin=()=>{locPopup=window.open(location.href.split('#')[0].split('?')[0]+'?locpop=1','locpop','width=440,height=400');if(!locPopup){showEmb();throw Error('Your browser blocked the small location window. Allow pop-ups for this site, then tap Allow location again.')}showLoc('📍 A small window opened. Choose Allow there.')};
+const POPUP=new URLSearchParams(location.search).get('locpop')==='1'&&!!window.opener;
+const popLoc=async()=>{document.body.innerHTML='<main style="padding:30px 18px;text-align:center"><h2>📍 Sharing your location</h2><p id="pm">Choose Allow when your browser asks.</p></main>';const say=t=>{const e=document.getElementById('pm');if(e)e.textContent=t};
+ try{const pos=await getPos();window.opener.postMessage({t:'loc',pos},location.origin);say('Done. This window will close.');setTimeout(()=>window.close(),500)}catch(e){try{window.opener.postMessage({t:'locerr',msg:e.message},location.origin)}catch(x){}say(e.message)}};
+addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==locPopup||!e.data)return;const d=e.data,q=d.pos;
+ if(d.t==='loc'&&q&&[q.lat,q.lng,q.acc].every(x=>typeof x==='number'&&isFinite(x))&&Math.abs(q.lat)<=90&&Math.abs(q.lng)<=180){lastPos={lat:q.lat,lng:q.lng,acc:q.acc,via:'popup',at:Date.now()};showLoc()}
+ else if(d.t==='locerr'){showLoc('📍 '+String(d.msg||'Could not get your location').slice(0,220))}});
 const dev=()=>{let d='';try{d=localStorage.getItem('dv')||''}catch(e){}if(d.length<20){d=b64(rnd(24)).replace(/[+/=]/g,'x');try{localStorage.setItem('dv',d)}catch(e){}}return d};
 const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
-const needAcc=p=>{if(!p||!(p.acc<=60))throw Error('Your location is not accurate enough'+(p&&p.acc?' ('+Math.round(p.acc)+' m)':'')+'. Turn on GPS / precise location, stand near a window, and try again.')};
+const needAcc=p=>{if(!p||!(p.acc<=ACCMAX))throw Error('Your device can only find your location roughly'+(p&&p.acc?' (about '+Math.round(p.acc)+' m off)':'')+'. Use a phone with GPS, turn on precise location, and try again.')};
 const dcode=(s,k)=>String(100000+Math.abs([...s+':'+k].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7))%900000);
 const prof=async id=>{const r=await sb.from('profiles').select('*').eq('id',id).maybeSingle();if(r.error)throw Error(r.error.message);if(!r.data){await sb.auth.signOut();throw Error('Signed in, but this account has no profile yet. Admin: run the admin profile SQL (fix-admin.sql) in Supabase. Students: ask your course rep.')}const p=r.data;return{id:p.id,name:p.full_name,role:p.role,cls:p.class_key,sid:p.student_id}};
 
@@ -178,7 +190,7 @@ const api={
   await sb.from('sessions').update({closes_at:new Date().toISOString()}).eq('course_id',cid).gt('closes_at',new Date().toISOString())},
  async open(cid,week,pos){
   needAcc(pos);
-  if(!live){if(D.sess.find(s=>s.course===cid&&s.closes>Date.now()))throw Error('A code is already open. Close it first, or wait for it to clear.');const closes=Date.now()+6e4,secret=mkcode()+Math.random(),o=D.sess.find(s=>s.course===cid&&s.week===week);if(o){Object.assign(o,{closes,secret,lat:pos.lat,lng:pos.lng})}else D.sess.push({id:'s'+Date.now(),course:cid,cls:me.cls,week,secret,closes,lat:pos.lat,lng:pos.lng});return}
+  if(!live){if(D.sess.find(s=>s.course===cid&&s.closes>Date.now()))throw Error('A code is already open. Close it first, or wait for it to clear.');const closes=Date.now()+6e4,secret=mkcode()+Math.random(),o=D.sess.find(s=>s.course===cid&&s.week===week);if(o){Object.assign(o,{closes,secret,lat:pos.lat,lng:pos.lng,acc:pos.acc})}else D.sess.push({id:'s'+Date.now(),course:cid,cls:me.cls,week,secret,closes,lat:pos.lat,lng:pos.lng,acc:pos.acc});return}
   const r=await sb.rpc('open_session',{p_course:cid,p_week:week,p_lat:pos.lat,p_lng:pos.lng,p_acc:pos.acc});if(r.error)throw Error(r.error.message)},
  async sheet(cid){
   if(!live){const ss=D.sess.filter(s=>s.course===cid),rows=D.roster.filter(r=>r.cls===me.cls).map(r=>({sid:r.sid,name:r.name,weeks:ss.filter(s=>D.att.find(a=>a.s===s.id&&a.sid===r.sid)).map(s=>s.week)}));return{weeks:[...new Set(ss.map(s=>s.week))].sort((a,b)=>a-b),rows}}
@@ -189,7 +201,7 @@ const api={
   needAcc(pos);
   if(!live){const r=D.roster.find(r=>r.cls===cls&&alnum(r.sid)===alnum(sid));if(!r)throw Error('ID not found');
    const s=D.sess.find(s=>s.cls===cls&&s.closes>Date.now()&&dcode(s.secret,0)===code);if(!s)throw Error('Wrong or expired code');
-   const d=Math.round(dist(pos,s));if(d>50)throw Error('You are about '+d+' m from the class. You must be within 50 m to mark attendance.');
+   const dd=dist(pos,s),allow=Math.min(150,50+(pos.acc+(s.acc||0))/2);if(dd>allow)throw Error('You are about '+Math.round(dd)+' m from the class. You must be within about '+Math.round(allow)+' m.');
    const out={name:r.name,course:D.courses.find(c=>c.id===s.course).name,week:s.week};
    if(D.att.find(a=>a.s===s.id&&a.sid===r.sid))return out;
    if(D.att.find(a=>a.s===s.id&&a.dev===dev()))throw Error('This phone has already been used to mark attendance for another student.');
@@ -290,7 +302,7 @@ async function render(){
   a.innerHTML=`${msg}<div class="card wide"><h2>Class</h2><div>${tags(me.cls)}</div>${locBox()}</div>
   <div class="card"><h2>Add courses</h2><p class="s">Add the courses your class is doing this semester. One per line, or separated by commas.</p><textarea id="cn" rows="3" placeholder="Basic Nursing&#10;Medicine"></textarea><button data-a="addc">Add courses</button></div>
   <div class="card"><h2>Class list</h2>${n&&!editRt?`<p class="s">✓ ${n} students saved. This one list is used for every course, so you never upload it again.</p><div class="tw"><table>${smp.map(r=>`<tr><td>${esc(r.student_id)}</td><td>${esc(r.full_name)}</td></tr>`).join('')}</table></div><p class="s">This is how the first students were read. Their ID must match what they type.</p><label>Check a student ID</label><input id="tid" autocomplete="off" autocapitalize="characters"><button class="sm" data-a="chkid">Check</button><button class="g" data-a="editrt">Update class list</button>`:`<p class="s">Upload an Excel (.xlsx) or CSV file with a Student ID column and a Name column, and it saves straight away. Or paste lines below, one per line: StudentID, Full name. You only do this once: it is used for every course.${n?' <b>A new file REPLACES the current list; it is not added on.</b>':''}</p>${upl}${n?back('Cancel','editrt'):''}`}</div>
-  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, ONE code appears and works for 60 seconds. Students must be within 50 m of you to mark, so open it inside the classroom and allow location when asked. After 60 seconds the code clears, and you must open again to get a new one.</p></div>`:''}${h}${back('Sign out','out')}`}
+  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, ONE code appears and works for 60 seconds. Students must be within about 50 m of you to mark, so open it inside the classroom and allow location when asked. After 60 seconds the code clears, and you must open again to get a new one.</p></div>`:''}${h}${back('Sign out','out')}`}
  if(scr==='admin'){const x=await api.stats(),reps=await api.listReps();a.innerHTML=`${msg}<div class="card"><h2>Create a course rep account</h2><p class="s">The rep signs in with this email and password using "I am a course rep".</p>
   <label>Full name</label><input id="rn" autocomplete="off"><label>Email</label><input id="re" type="email" autocomplete="off"><label>Password (8+ characters)</label><input id="rp" type="password" autocomplete="new-password">
   <label>Rep's class</label><div class="row"><div><select id="ap">${opt(PROG,sel.program)}</select></div><div><select id="ai">${opt(INTK,sel.intake)}</select></div><div><select id="ab">${opt(BATCH,sel.batch)}</select></div><div><select id="al">${opt(LV,sel.level)}</select></div></div>
@@ -318,7 +330,8 @@ const act={
   const pv=await api.replaceRoster(rows,false),first=!(pv.kept+pv.removed);
   if(pv.removed>0&&!confirm('This REPLACES your class list with the '+rows.length+' students in the new file.\n\n'+pv.added+' new, '+pv.kept+' kept, '+pv.removed+' removed.\nRemoved students lose their account and attendance marks.\n\nContinue?')){note('Cancelled. Your class list was not changed.');return render()}
   const r=await api.replaceRoster(rows,true);editRt=false;note((first?'Class list saved: ':'Class list replaced: ')+rows.length+' students ('+r.added+' new, '+r.kept+' kept, '+r.removed+' removed). For example '+rows[0].sid+', '+rows[0].name+'.'+(sk.length?' '+sk.length+' row(s) skipped, e.g. '+sk.slice(0,3).join('; ')+'.':''),'ok');render()},
- async allowloc(){startLoc();lastPos=await getPos();render()},
+ async allowloc(){startLoc();if(framed()&&!geoOk()){openLocWin();return}
+  try{lastPos=await getPos();showLoc()}catch(e){if(framed()){openLocWin();return}showLoc('📍 '+e.message)}},
  async chkid(){const id=normId($('#tid').value);if(!id)throw Error('Type a student ID to check');const r=await api.lookup(me.cls,id);note(r?id+' is on the class list: '+r.name+'.':id+' is NOT on the class list. Check the spelling, or check the ID column in your Excel file.',r?'ok':'er');render()},
  async addc(){const names=[...new Set($('#cn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];if(!names.length)throw Error('Enter at least one course name');if(names.some(n=>n.length>80))throw Error('Course names must be 80 characters or less');if(names.length>20)throw Error('Add 20 courses at most at a time');
   await api.addCourses(names);note(names.length+(names.length>1?' courses added':' course added'),'ok');render()},
@@ -333,7 +346,7 @@ const act={
   XLSX.writeFile(wb,(b.dataset.n||'course').replace(/[^\w-]+/g,'_')+'_attendance.xlsx',{compression:true});await api.exported(b.dataset.id);note('Register downloaded. You may now clear this course.','ok');render()}
 };
 $('#app').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;try{await act[b.dataset.a](b)}catch(x){note(x.message,'er');render()}});
-$('#app').addEventListener('input',async e=>{if(e.target.id!=='code')return;const v=e.target.value.replace(/\D/g,'');e.target.value=v;if(v.length===6){try{await act.mark()}catch(x){note(x.message,'er');render()}}});
+$('#app').addEventListener('input',async e=>{if(e.target.id==='sid'){st.sid=e.target.value;return}if(e.target.id!=='code')return;const v=e.target.value.replace(/\D/g,'');e.target.value=v;if(v.length===6){try{await act.mark()}catch(x){note(x.message,'er');render()}}});
 $('#app').addEventListener('change',async e=>{if(e.target.id!=='rf'||!e.target.files[0])return;try{$('#rt').value=await fileToText(e.target.files[0]);await act.rsave()}catch(x){note(x.message,'er');render()}});
 $('#adm').addEventListener('click',()=>{if(me&&me.role==='admin')return go('admin');me=null;st={};go('adminin')});
 $('#adm').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.target.click()}});
@@ -347,7 +360,8 @@ setInterval(()=>document.querySelectorAll('[data-live]').forEach(async el=>{
  const left=+el.dataset.exp-Date.now();
  if(left<=0)return finish('The 60-second code has cleared.');
  el.style.setProperty('--p',Math.max(0,Math.min(1,left/6e4)));const cd=el.nextElementSibling;if(cd)cd.textContent='Code clears in '+Math.ceil(left/1e3)+'s'}),1000);
+if(POPUP)popLoc();else{
 if(CFG.url&&CFG.key&&!window.supabase)showErr('Could not load the Supabase library, so the site is running in demo mode. Check the internet connection, or whether something is blocking cdn.jsdelivr.net.');
-else if(live)sb.rpc('lookup_student',{p_class:'x',p_sid:'x'}).then(r=>{if(r.error)showErr('Cannot reach the database: '+r.error.message+'. If this mentions permission or not found, run schema-update.sql again.')},e=>showErr('Cannot reach the database: '+e.message));
-render();
+else if(live)sb.rpc('lookup_student',{p_class:'x',p_sid:'x'}).then(r=>{if(r.error)showErr('Cannot reach the database: '+r.error.message+'. If this mentions permission or not found, check the Supabase link and run update-no-accounts.sql.')},e=>showErr('Cannot reach the database: '+e.message));
+render()}
 </script></body></html>
