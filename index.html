@@ -169,16 +169,30 @@ const dev=()=>{let d='';try{d=localStorage.getItem('dv')||''}catch(e){}if(d.leng
 // ===== RADAR =====
 // Students on the code screen share their location every 10 s (radar_ping).
 // The course rep's page scans every 4 s (radar_scan) and draws everyone on a 150 m radar.
-let pingT=0,pingBusy=0;
-const pingSync=()=>{if(scr==='code'&&live){if(!pingT){pingT=setInterval(pingTick,10000);pingTick()}}else if(pingT){clearInterval(pingT);pingT=0;pingMsg=''}};
-const pingTick=async()=>{if(pingBusy||scr!=='code'||!st.cls||!st.sid)return;if(permState!=='granted'&&!lastPos)return;pingBusy=1;
- try{const p=(lastPos&&Date.now()-lastPos.at<45000&&lastPos.acc<=100)?lastPos:await getPos();lastPos=p;
-  const r=await sb.rpc('radar_ping',{p_class:st.cls,p_sid:st.sid,p_lat:p.lat,p_lng:p.lng,p_acc:p.acc}),x=r.data;
-  if(r.error||!x)pingMsg='';
-  else if(!x.ok)pingMsg='\ud83d\udccd '+x.msg;
-  else if(x.open)pingMsg=x.in_range?'\ud83d\udccd You are inside the course rep\u2019s radar ('+x.dist+' m). Enter the code now.':'\ud83d\udccd You are outside the course rep\u2019s radar ('+x.dist+' m). You must be within 150 meters of the course rep.';
-  else pingMsg='\ud83d\udccd Your location is shared. You will show on the course rep\u2019s radar.';
-  showLoc(pingMsg||undefined)}catch(e){}finally{pingBusy=0}};
+let pingT=0,pingBusy=0,pingStat='',studW=0,liveFix=null;
+const hm=()=>new Date().toTimeString().slice(0,8);
+const setLink=t=>{pingStat=t;const e=$('#plink');if(e)e.textContent=t};
+const studStop=()=>{if(studW){try{navigator.geolocation.clearWatch(studW)}catch(e){}studW=0}liveFix=null};
+// student phone: keeps a live GPS watch on the code screen and tells the course rep's radar every 6 s
+const pingSync=()=>{
+ if(scr==='code'&&live){
+  if(!pingT){pingT=setInterval(pingTick,6000);pingTick()}
+  if(!studW&&(permState==='granted'||lastPos)&&navigator.geolocation&&window.isSecureContext)
+   studW=navigator.geolocation.watchPosition(p=>{liveFix={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()}},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  const e=$('#plink');if(e&&e.textContent!==pingStat)e.textContent=pingStat;
+ }else if(pingT){clearInterval(pingT);pingT=0;pingMsg='';pingStat='';studStop()}};
+const pingTick=async()=>{if(pingBusy||scr!=='code'||!st.cls||!st.sid)return;
+ if(permState!=='granted'&&!lastPos){setLink('Radar link: waiting. Tap \u201cAllow location\u201d so the course rep\u2019s radar can see you.');return}
+ pingBusy=1;
+ try{const p=(liveFix&&Date.now()-liveFix.at<20000)?liveFix:(lastPos&&Date.now()-lastPos.at<30000)?lastPos:await getPos();
+  if(!lastPos)lastPos=p;
+  const r=await sb.rpc('radar_ping',{p_class:st.cls,p_sid:st.sid,p_lat:p.lat,p_lng:p.lng,p_acc:p.acc}),x=r.data||{};
+  if(r.error){setLink('Radar link problem: '+r.error.message);pingMsg=''}
+  else if(!x.ok){setLink('Radar link problem: '+(x.msg||'unknown'));pingMsg=''}
+  else{setLink('Radar link OK: your location reached the course rep at '+hm()+' (accuracy about '+Math.round(p.acc)+' m).'+(p.acc>100?' Weak GPS: go near a window or outside so you can mark.':''));
+   pingMsg=x.open?(x.in_range?'\ud83d\udccd You are inside the course rep\u2019s radar ('+x.dist+' m). Enter the code now.':'\ud83d\udccd You are outside the course rep\u2019s radar ('+x.dist+' m). You must be within 150 meters of the course rep.'):'\ud83d\udccd Your location is shared. You will show on the course rep\u2019s radar.'}
+  showLoc(pingMsg||undefined)}catch(e){setLink('Radar link problem: '+(e.message||e))}finally{pingBusy=0}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pingTick()});
 let radarT=0,radarW=0,radarPos=null,radarData=[],radarBusy=0,radarAnim=0,radarVer=0,radarShown=-1,radarErr='';
 const radarStop=()=>{if(radarT){clearInterval(radarT);radarT=0}if(radarW){try{navigator.geolocation.clearWatch(radarW)}catch(e){}radarW=0}radarData=[];radarPos=null;radarShown=-1};
 const radarTick=async()=>{if(radarBusy||!radarPos||!live)return;radarBusy=1;
@@ -186,7 +200,7 @@ const radarTick=async()=>{if(radarBusy||!radarPos||!live)return;radarBusy=1;
  radarBusy=0;radarVer++};
 const radarSync=()=>{const cv=$('#radar');
  if(!cv||scr!=='repHome'){radarStop();return}
- if(!radarT){radarT=setInterval(radarTick,4000)}
+ if(!radarT){radarT=setInterval(radarTick,3000)}
  if(!radarW&&(permState==='granted'||lastPos)&&navigator.geolocation&&window.isSecureContext)
   radarW=navigator.geolocation.watchPosition(p=>{radarPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};radarTick()},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
  if(!radarAnim)radarDraw()};
@@ -199,13 +213,30 @@ const radarDraw=()=>{const cv=$('#radar');if(!cv||scr!=='repHome'){radarAnim=0;r
  g.save();g.translate(c,c);g.rotate((t/2500%1)*Math.PI*2);g.fillStyle='rgba(80,255,170,.2)';g.beginPath();g.moveTo(0,0);g.arc(0,0,R,-.55,0);g.closePath();g.fill();g.strokeStyle='rgba(120,255,190,.9)';g.beginPath();g.moveTo(0,0);g.lineTo(R,0);g.stroke();g.restore();
  g.fillStyle='#4aa3ff';g.beginPath();g.arc(c,c,6,0,7);g.fill();
  radarData.forEach(s=>{const inr=s.dist<150,r=R*Math.min(s.dist,150)/150,th=s.brg*Math.PI/180,x=c+Math.sin(th)*r,y=c-Math.cos(th)*r;
-  g.fillStyle=inr?'#3dff9a':'#ff5d5d';g.beginPath();g.arc(x,y,5,0,7);g.fill();g.fillStyle='#fff';g.font='10px sans-serif';g.fillText(String(s.name||s.sid).split(' ')[0].slice(0,10),x+7,y+3)});
+  g.fillStyle=!inr?'#ff5d5d':(s.acc>100?'#ffd23d':'#3dff9a');g.beginPath();g.arc(x,y,5,0,7);g.fill();g.fillStyle='#fff';g.font='10px sans-serif';g.fillText(String(s.name||s.sid).split(' ')[0].slice(0,10),x+7,y+3)});
  if(radarShown!==radarVer){radarShown=radarVer;
   const info=$('#radarInfo'),list=$('#radarList');
-  if(info)info.textContent=radarErr?('Radar problem: '+radarErr):!radarPos?(permState==='granted'||lastPos?'Finding your position\u2026':'Tap \u201cAllow location\u201d above to switch the radar on.'):('Radar is on. Your GPS accuracy is about '+Math.round(radarPos.acc)+' m.'+(radarPos.acc>75?' That is weak: go near a window or outside before you open attendance.':''));
+  if(info)info.textContent=radarErr?('Radar problem: '+radarErr):!radarPos?(permState==='granted'||lastPos?'Finding your position\u2026':'Tap \u201cAllow location\u201d above to switch the radar on.'):('Radar v2 is on. Your GPS accuracy is about '+Math.round(radarPos.acc)+' m. Students seen in the last 2 minutes: '+radarData.length+'.'+(radarPos.acc>75?' That is weak: go near a window or outside before you open attendance.':''));
   if(list){const ins=radarData.filter(s=>s.dist<150),out=radarData.filter(s=>s.dist>=150);
-   list.innerHTML=(ins.length?'<b style="color:#1b9d5f">Inside the radar ('+ins.length+'):</b> '+ins.map(s=>esc(s.name)+' ('+s.dist+' m)').join(', '):'No student is inside the radar yet.')+(out.length?'<br><b style="color:#d33">Outside 150 m ('+out.length+'):</b> '+out.map(s=>esc(s.name)+' ('+s.dist+' m)').join(', '):'')}}};
+   list.innerHTML=(ins.length?'<b style="color:#1b9d5f">Inside the radar ('+ins.length+'):</b> '+ins.map(s=>esc(s.name)+' ('+s.dist+' m'+(s.acc>100?', weak GPS':'')+')').join(', '):'No student is inside the radar yet.')+(out.length?'<br><b style="color:#d33">Outside 150 m ('+out.length+'):</b> '+out.map(s=>esc(s.name)+' ('+s.dist+' m)').join(', '):'')}}};
 setInterval(()=>{pingSync();radarSync()},1500);
+
+// Download helper: tries the download automatically, and ALSO shows real tap-to-download buttons
+// (works inside another page and on phones, where automatic downloads are often blocked).
+const offerFiles=(name,xlsxBlob,csvBlob)=>{
+ const old=$('#dlbox');if(old)old.remove();
+ const box=document.createElement('div');box.id='dlbox';
+ box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px';
+ const card=document.createElement('div');card.style.cssText='background:#fff;color:#111;border-radius:16px;padding:20px;max-width:360px;width:100%;text-align:center;font:15px system-ui,sans-serif';
+ const h=document.createElement('b');h.textContent='Your attendance register is ready';card.appendChild(h);
+ const p=document.createElement('p');p.style.cssText='margin:8px 0 14px;font-size:13px;color:#444';p.textContent='Tap a green button to save the file. If nothing downloads, try the other one.';card.appendChild(p);
+ const mk=(blob,fn,label)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;a.textContent=label;a.style.cssText='display:block;background:#1b9d5f;color:#fff;text-decoration:none;padding:12px;border-radius:12px;margin:8px 0;font-weight:600';card.appendChild(a);return a};
+ const x=xlsxBlob?mk(xlsxBlob,name+'.xlsx','\u2b07 Download Excel (.xlsx)'):null;
+ mk(csvBlob,name+'.csv','\u2b07 Download CSV (opens in Excel)');
+ if(framed()){const o=document.createElement('a');o.href=location.href;o.target='_blank';o.rel='noopener';o.textContent='Still blocked? Open this page in its own tab';o.style.cssText='display:block;font-size:13px;margin:10px 0;color:#1565c0';card.appendChild(o)}
+ const c=document.createElement('button');c.textContent='Close';c.style.cssText='margin-top:6px;padding:10px 22px;border-radius:12px;border:1px solid #ccc;background:#f4f4f4';c.addEventListener('click',()=>box.remove());card.appendChild(c);
+ box.appendChild(card);document.body.appendChild(box);
+ try{if(x)x.click()}catch(e){}};
 const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const needAcc=p=>{if(!p||!(p.acc<=ACCMAX))throw Error('Your device can only find your location roughly'+(p&&p.acc?' (about '+Math.round(p.acc)+' m off)':'')+'. Use a phone with GPS, turn on precise location, and try again.')};
 const dcode=(s,k)=>String(100000+Math.abs([...s+':'+k].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7))%900000);
@@ -275,6 +306,9 @@ const api={
  async clear(cid){
   if(!live){if(!D.exp[cid])throw Error('Download the Excel register first');D.sess=D.sess.filter(s=>s.course!==cid);return}
   const r=await sb.rpc('clear_course',{p_course:cid});if(r.error)throw Error(r.error.message)},
+ async delCourse(cid){
+  if(!live){D.courses=D.courses.filter(c=>c.id!==cid);D.sess=D.sess.filter(s=>s.course!==cid);return}
+  const r=await sb.rpc('delete_course',{p_course:cid});if(r.error)throw Error(r.error.message)},
  async createRep(name,email,pw,cls){
   if(!live){if(D.users.find(u=>u.email===email))throw Error('That email is already used');D.users.push({id:'r'+Date.now(),email,pw,role:'rep',name,cls});return}
   const token=b64(rnd(24)).replace(/[+/=]/g,'x');
@@ -343,7 +377,7 @@ async function render(){
  ${locBox()}<button data-a="find">Continue</button>${back('Back','welcome')}${msg}</div>`;return}
  if(scr==='code'){a.innerHTML=`<div class="card"><h2>Hello, ${esc(st.name)} 👋</h2><div>${tags(st.cls)}</div><p class="s" style="margin-top:10px">Is this you? Type the 6-digit code your course rep is showing. You must be in the class, and the code works for only 60 seconds.</p>
  <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="······" style="font-size:30px;text-align:center;letter-spacing:8px">
- ${locBox()}<p class="s" style="text-align:center;margin:8px 0">You must be inside the course rep’s radar, not more than 150 meters from the course rep.</p><button data-a="mark">Mark my attendance</button>${back('Not you?','class')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
+ ${locBox()}<p class="s" style="text-align:center;margin:8px 0">You must be inside the course rep’s radar, not more than 150 meters from the course rep.</p><p class="s" id="plink" style="text-align:center;margin:4px 0;font-size:.8rem">${esc(pingStat)||'Radar link: starting\u2026'}</p><button data-a="mark">Mark my attendance</button>${back('Not you?','class')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
  if(scr==='done'){const x=st.done||{};a.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:56px">✅</div><h2>You are marked present</h2><p class="s">${esc(x.name)}<br>${esc(x.course)} · Week ${esc(x.week)}</p><button data-a="out">Done</button></div>`;return}
  if(scr==='rep'){a.innerHTML=`<div class="card"><h2>Course rep sign in</h2><label>Email</label><input id="em" type="email"><label>Password</label><input id="pw" type="password">
  <button data-a="repin">Sign in</button>${live?'':'<p class="s">Demo: rep@demo.com / rep123</p>'}${back('Back','welcome')}${msg}</div>`;return}
@@ -351,7 +385,7 @@ async function render(){
  <button data-a="admin">Sign in</button>${live?'':'<p class="s">Demo: admin@demo.com / admin123</p>'}${back('Back','welcome')}${msg}</div>`;return}
  if(scr==='repHome'){const cs=await api.courses(),n=await api.rosterCount(),smp=n?await api.rosterSample():[];let h='';
   for(const c of cs){const s=await api.active(c.id);h+=`<div class="card" style="background:var(--bg)"><b>${esc(c.name)}</b>`;
-   const dl=`<button class="sm g" data-a="xls" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Download Excel</button><button class="sm g" data-a="clr" data-id="${esc(c.id)}">Clear semester data</button>`;
+   const dl=`<button class="sm g" data-a="xls" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Download Excel</button><button class="sm g" data-a="clr" data-id="${esc(c.id)}">Clear semester data</button><button class="sm g" data-a="delc" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Delete course</button>`;
    if(s){const rows=await api.list(s);h+=`<div class="code" data-live="${esc(c.id)}" data-sid="${esc(s.id)}" data-wk="${esc(s.week)}" data-exp="0">······</div><p class="s" style="text-align:center"></p><p class="s" style="text-align:center">Week ${esc(s.week)}: this code is shown once and works for 60 seconds. ${rows.length} marked so far.</p><div class="tw"><table>${rows.slice(-8).reverse().map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.sid)}</td><td>${hhmm(r.t)}</td></tr>`).join('')}</table></div><button class="sm" data-a="repHome">Refresh</button>${dl}<button class="sm g" data-a="close" data-id="${esc(c.id)}">Close</button>`}
    else h+=`<br><button class="sm" data-a="open" data-id="${esc(c.id)}">Accept &amp; open</button>${dl}`;h+='</div>'}
   const upl=`<textarea id="rt" rows="5" placeholder="S001, Ama Mensah&#10;S002, Kojo Boateng"></textarea><input id="rf" type="file" accept=".xlsx,.xls,.csv,.txt" style="margin-top:8px"><button data-a="rsave">Save class list</button>`;
@@ -388,7 +422,7 @@ const act={
   if(pv.removed>0&&!confirm('This REPLACES your class list with the '+rows.length+' students in the new file.\n\n'+pv.added+' new, '+pv.kept+' kept, '+pv.removed+' removed.\nRemoved students lose their account and attendance marks.\n\nContinue?')){note('Cancelled. Your class list was not changed.');return render()}
   const r=await api.replaceRoster(rows,true);editRt=false;note((first?'Class list saved: ':'Class list replaced: ')+rows.length+' students ('+r.added+' new, '+r.kept+' kept, '+r.removed+' removed). For example '+rows[0].sid+', '+rows[0].name+'.'+(sk.length?' '+sk.length+' row(s) skipped, e.g. '+sk.slice(0,3).join('; ')+'.':''),'ok');render()},
  async allowloc(){if(locBusy)return;locBusy=true;showLoc('📍 Getting your location… choose Allow if your browser asks');
-  try{lastPos=await getPos();permState='granted';showLoc()}catch(e){showLoc('📍 '+e.message)}finally{locBusy=false}},
+  try{lastPos=await getPos();permState='granted';showLoc();pingSync();pingTick()}catch(e){showLoc('📍 '+e.message)}finally{locBusy=false}},
  async chkid(){const id=normId($('#tid').value);if(!id)throw Error('Type a student ID to check');const r=await api.lookup(me.cls,id);note(r?id+' is on the class list: '+r.name+'.':id+' is NOT on the class list. Check the spelling, or check the ID column in your Excel file.',r?'ok':'er');render()},
  async addc(){const names=[...new Set($('#cn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];if(!names.length)throw Error('Enter at least one course name');if(names.some(n=>n.length>80))throw Error('Course names must be 80 characters or less');if(names.length>20)throw Error('Add 20 courses at most at a time');
   await api.addCourses(names);note(names.length+(names.length>1?' courses added':' course added'),'ok');render()},
@@ -396,11 +430,17 @@ const act={
  async clr(b){if(!confirm('Delete all attendance records for this course? Keep your downloaded Excel file safe.'))return;await api.clear(b.dataset.id);note('Course data cleared','ok');render()},
  async wipe(){if(prompt('Type CLEAR to delete ALL attendance records for every class')!=='CLEAR')return;await api.wipe();note('All attendance data cleared','ok');render()},
  async close(b){await api.close(b.dataset.id);render()},
- async xls(b){if(!window.XLSX)throw Error('Excel library did not load. Check your internet connection.');const sh=await api.sheet(b.dataset.id);
+ async xls(b){const sh=await api.sheet(b.dataset.id);
   const head=['ID','Name',...sh.weeks.map(w=>'W'+w),'Total'];
   const body=sh.rows.map(r=>[r.sid,r.name,...sh.weeks.map(w=>r.weeks.includes(w)?1:''),r.weeks.length]);
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...body]),'Attendance');
-  XLSX.writeFile(wb,(b.dataset.n||'course').replace(/[^\w-]+/g,'_')+'_attendance.xlsx',{compression:true});await api.exported(b.dataset.id);note('Register downloaded. You may now clear this course.','ok');render()}
+  const fname=(b.dataset.n||'course').replace(/[^\w-]+/g,'_')+'_attendance';
+  const csv='\ufeff'+[head,...body].map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  let xb=null;
+  if(window.XLSX){try{const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([head,...body]),'Attendance');
+   xb=new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}catch(e){xb=null}}
+  offerFiles(fname,xb,new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  await api.exported(b.dataset.id);note(xb?'Register ready. Use the green button in the box to save it.':'Excel library did not load, so use the CSV button (it opens in Excel).','ok');render()},
+ async delc(b){if(!confirm('DELETE the course "'+(b.dataset.n||'')+'" and ALL its attendance records?\n\nThis cannot be undone. Download the Excel register first if you need the records.'))return;await api.delCourse(b.dataset.id);note('Course deleted','ok');render()},
 };
 $('#app').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;try{await act[b.dataset.a](b)}catch(x){note(x.message,'er');render()}});
 $('#app').addEventListener('input',async e=>{if(e.target.id==='sid'){st.sid=e.target.value;return}if(e.target.id!=='code')return;const v=e.target.value.replace(/\D/g,'');e.target.value=v;if(v.length===6){try{await act.mark()}catch(x){note(x.message,'er');render()}}});
