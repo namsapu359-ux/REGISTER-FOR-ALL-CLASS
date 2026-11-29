@@ -24,6 +24,7 @@ h2{font-size:20px;margin:0 0 10px}p.s{color:var(--mut);margin:0 0 12px;font-size
 label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:12px 0 5px}
 select,input,textarea{width:100%;padding:12px 13px;border:1.5px solid var(--bd);border-radius:12px;background:var(--bg);color:var(--tx);font:inherit;transition:border-color .2s,box-shadow .2s}
 select:focus,input:focus,textarea:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 4px color-mix(in srgb,var(--pri) 22%,transparent)}
+button:disabled,input:disabled{opacity:.45;cursor:not-allowed}
 button{width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 6px 16px color-mix(in srgb,var(--pri) 35%,transparent);transition:transform .15s,filter .2s}
 button:hover{filter:brightness(1.08);transform:translateY(-1px)}button:active{transform:scale(.97)}
 button.g{background:transparent;color:var(--pri);border:1.5px solid var(--bd);box-shadow:none}button.sm{width:auto;padding:9px 15px;margin:10px 8px 0 0}
@@ -126,18 +127,20 @@ const mkcode=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900
 const framed=()=>{try{return window.self!==window.top}catch(e){return true}};
 const needHttps=(proto,host)=>proto==='http:'&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);
 if(needHttps(location.protocol,location.hostname))location.replace('https://'+location.host+location.pathname+location.search+location.hash);
+const AUTO_LOC=true;   // false: people tap “Allow location”.  true: location is taken automatically; if it is off, nothing opens or marks.
+const ALW=AUTO_LOC?'Check again':'Allow location';
 const ACCMAX=200;
 const showEmb=()=>{const e=$('#emb');if(!e||!e.hidden)return;e.hidden=false;e.textContent='This page is inside another page. If location stays blocked, the owner of the main site must add allow="geolocation" to the frame that shows it, or you can ';const a=document.createElement('a');a.href=location.href;a.target='_blank';a.rel='noopener';a.textContent='open it in its own tab';e.appendChild(a);e.append('.')};
 const locErr=e=>{const m=String(e&&e.message||''),c=e&&e.code;
  if(!window.isSecureContext||/secure origin/i.test(m))return 'This page is not on a secure (https) link, so the browser refuses to share your location. Open the https address of the site.';
  if(/policy|disabled in this document/i.test(m)){showEmb();return 'This page is inside another page that blocks location. The owner of the main site must allow it (allow="geolocation" on the frame), or open this page in its own tab.'}
- if(c===1&&framed()){showEmb();return 'Location was denied. If this page is inside another site, that site must allow location for it. Otherwise allow location for this site in your browser settings, then tap \u201cAllow location\u201d again.'}
+ if(c===1&&framed()){showEmb();return 'Location was denied. If this page is inside another site, that site must allow location for it. Otherwise allow location for this site in your browser settings, then tap \u201c'+ALW+'\u201d again.'}
  if(/FBAN|FBAV|Instagram|WhatsApp|MicroMessenger|Line\/|Telegram|TikTok|Snapchat|; wv\)/i.test(navigator.userAgent))return 'You are using an app\u2019s built-in browser, which blocks location. Open this link in Chrome or Safari instead.';
- if(c===1)return 'Location permission was denied. Tap the lock icon next to the address > Location > Allow, then tap \u201cAllow location\u201d again. On a phone, also make sure Location is ON in Settings.';
- if(c===2)return 'Your device could not work out where you are. Turn on Location / GPS (and Wi-Fi), then tap \u201cAllow location\u201d again.';
- if(c===3)return 'Finding your location took too long. Move near a window or outside, check your signal, and tap \u201cAllow location\u201d again.';
- return 'Could not get your location. Tap \u201cAllow location\u201d to try again.'};
-let lastPos=null,permState='unknown',permAsked=false,locBusy=false;
+ if(c===1)return 'Location permission was denied. Tap the lock icon next to the address > Location > Allow, then tap \u201c'+ALW+'\u201d again. On a phone, also make sure Location is ON in Settings.';
+ if(c===2)return 'Your device could not work out where you are. Turn on Location / GPS (and Wi-Fi), then tap \u201c'+ALW+'\u201d again.';
+ if(c===3)return 'Finding your location took too long. Move near a window or outside, check your signal, and tap \u201c'+ALW+'\u201d again.';
+ return 'Could not get your location. Tap \u201c'+ALW+'\u201d to try again.'};
+let lastPos=null,permState='unknown',permAsked=false,locBusy=false,lastErrMsg='',lastErrCode=0,wasOk=false;
 // the browser's own geolocation API; if the precise (GPS) try times out or is unavailable, one quick retry with the rough (Wi-Fi) method, which laptops use
 const getPos=()=>new Promise((res,rej)=>{
  if(!window.isSecureContext)return rej(Object.assign(Error(locErr({code:0,message:'secure origin'})),{code:0}));
@@ -145,17 +148,31 @@ const getPos=()=>new Promise((res,rej)=>{
  const ok=p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()});
  const fail=e=>{if(e&&e.code===1)permState='denied';rej(Object.assign(Error(locErr(e)),{code:e&&e.code}))};
  navigator.geolocation.getCurrentPosition(ok,e=>{if(e&&(e.code===2||e.code===3))navigator.geolocation.getCurrentPosition(ok,fail,{enableHighAccuracy:false,timeout:10000,maximumAge:60000});else fail(e)},{enableHighAccuracy:true,timeout:15000,maximumAge:0})});
-const locOk=()=>!!lastPos&&lastPos.acc<=ACCMAX;
-const locMsg=()=>lastPos?(locOk()?'📍 Location ready (about '+Math.round(lastPos.acc)+' m accuracy)':'📍 Your device can only find your location roughly ('+Math.round(lastPos.acc)+' m). Use a phone with GPS.'):permState==='granted'?'📍 Getting your location…':permState==='denied'?'📍 Location is blocked for this site. Tap the lock icon next to the address > Location > Allow, then tap \u201cAllow location\u201d.':'📍 Tap \u201cAllow location\u201d so we can confirm you are in class.';
-const showLoc=txt=>{const e=$('#loc');if(e)e.textContent=txt||locMsg();const ab=$('#allowloc');if(ab)ab.hidden=locOk()};
-const locBox=()=>`<p class="s" id="loc" style="text-align:center">${locMsg()}</p><button class="sm g" id="allowloc" data-a="allowloc" ${locOk()?'hidden':''}>Allow location</button>`;
+const locOk=()=>!!lastPos&&lastPos.acc<=ACCMAX&&(!AUTO_LOC||Date.now()-lastPos.at<=45e3);
+const failing=()=>AUTO_LOC&&!locOk()&&!locBusy&&!!lastErrMsg;
+const locMsg=()=>AUTO_LOC?(locOk()?'📍 Location is on (about '+Math.round(lastPos.acc)+' m accuracy)':lastPos&&lastPos.acc>ACCMAX?'📍 Your device can only find your location roughly ('+Math.round(lastPos.acc)+' m). Use a phone with GPS.':lastErrMsg?'📍 '+lastErrMsg+' Attendance stays closed until location is on.':'📍 Checking your location…')
+ :(lastPos?(locOk()?'📍 Location ready (about '+Math.round(lastPos.acc)+' m accuracy)':'📍 Your device can only find your location roughly ('+Math.round(lastPos.acc)+' m). Use a phone with GPS.'):permState==='granted'?'📍 Getting your location…':permState==='denied'?'📍 Location is blocked for this site. Tap the lock icon next to the address > Location > Allow, then tap \u201c'+ALW+'\u201d.':'📍 Tap \u201c'+ALW+'\u201d so we can confirm you are in class.');
+// automatic version: the code box, Mark and Accept & open stay locked while location is off
+const gate=()=>{if(!AUTO_LOC)return;const ok=locOk();document.querySelectorAll('#code,button[data-a="mark"],button[data-a="open"]').forEach(el=>{el.disabled=!ok});if(ok&&!wasOk&&scr==='code'){const c=$('#code');if(c)c.focus()}wasOk=ok};
+const showLoc=txt=>{const e=$('#loc');if(e)e.textContent=txt||locMsg();const ab=$('#allowloc');if(ab)ab.hidden=AUTO_LOC?!failing():locOk();gate()};
+const locBox=()=>`<p class="s" id="loc" style="text-align:center">${locMsg()}</p><button class="sm g" id="allowloc" data-a="allowloc" ${(AUTO_LOC?!failing():locOk())?'hidden':''}>${ALW}</button>`;
+const autoLoc=()=>{if(locBusy)return;locBusy=true;getPos().then(p=>{lastPos=p;lastErrMsg='';lastErrCode=0},e=>{lastErrMsg=e.message;lastErrCode=e.code||0}).finally(()=>{locBusy=false;showLoc()})};
 // already allowed earlier? then fetch quietly (the browser does not ask again). Never asks by itself.
 const fetchQuiet=()=>{if(locBusy||(lastPos&&Date.now()-lastPos.at<9e4))return;locBusy=true;getPos().then(p=>{lastPos=p;showLoc()},e=>showLoc('📍 '+e.message)).finally(()=>{locBusy=false})};
-const initLoc=()=>{if(permState==='granted')return fetchQuiet();if(permAsked||!navigator.permissions||!navigator.geolocation)return;permAsked=true;
+const initLoc=()=>{
+ if(AUTO_LOC){if(!permAsked&&navigator.permissions){permAsked=true;navigator.permissions.query({name:'geolocation'}).then(r=>{permState=r.state;r.onchange=()=>{permState=r.state;if(r.state==='granted'){lastErrCode=0;autoLoc()}}}).catch(()=>{})}
+  if(!lastPos||Date.now()-lastPos.at>15e3)autoLoc();return}
+ if(permState==='granted')return fetchQuiet();if(permAsked||!navigator.permissions||!navigator.geolocation)return;permAsked=true;
  navigator.permissions.query({name:'geolocation'}).then(r=>{const sync=()=>{permState=r.state;if(r.state==='granted')fetchQuiet();showLoc()};r.onchange=sync;sync()}).catch(()=>{permAsked=false})};
-const posNow=async()=>{if(lastPos&&lastPos.acc<=ACCMAX&&Date.now()-lastPos.at<9e4)return lastPos;
+const posNow=async()=>{
+ if(AUTO_LOC){if(lastPos&&lastPos.acc<=ACCMAX&&Date.now()-lastPos.at<=2e4)return lastPos;
+  try{lastPos=await getPos();lastErrMsg='';lastErrCode=0;showLoc();return lastPos}catch(e){lastErrMsg=e.message;lastErrCode=e.code||0;showLoc();throw e}}
+ if(lastPos&&lastPos.acc<=ACCMAX&&Date.now()-lastPos.at<9e4)return lastPos;
  if(permState==='granted'||lastPos){lastPos=await getPos();return lastPos}
- throw Error('Tap \u201cAllow location\u201d first, then try again.')};
+ throw Error('Tap \u201c'+ALW+'\u201d first, then try again.')};
+// automatic version: keep the reading fresh and notice quickly when location is switched off or comes back
+if(AUTO_LOC){new MutationObserver(()=>gate()).observe($('#app'),{childList:true,subtree:true});
+ setInterval(()=>{if(!(scr==='class'||scr==='code'||scr==='repHome')||locBusy)return;const age=lastPos?Date.now()-lastPos.at:1e9;if((!lastPos||(scr!=='class'&&age>15e3))&&lastErrCode!==1)autoLoc();else showLoc()},5000)}
 const dev=()=>{let d='';try{d=localStorage.getItem('dv')||''}catch(e){}if(d.length<20){d=b64(rnd(24)).replace(/[+/=]/g,'x');try{localStorage.setItem('dv',d)}catch(e){}}return d};
 const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const needAcc=p=>{if(!p||!(p.acc<=ACCMAX))throw Error('Your device can only find your location roughly'+(p&&p.acc?' (about '+Math.round(p.acc)+' m off)':'')+'. Use a phone with GPS, turn on precise location, and try again.')};
@@ -337,7 +354,7 @@ const act={
   const pv=await api.replaceRoster(rows,false),first=!(pv.kept+pv.removed);
   if(pv.removed>0&&!confirm('This REPLACES your class list with the '+rows.length+' students in the new file.\n\n'+pv.added+' new, '+pv.kept+' kept, '+pv.removed+' removed.\nRemoved students lose their account and attendance marks.\n\nContinue?')){note('Cancelled. Your class list was not changed.');return render()}
   const r=await api.replaceRoster(rows,true);editRt=false;note((first?'Class list saved: ':'Class list replaced: ')+rows.length+' students ('+r.added+' new, '+r.kept+' kept, '+r.removed+' removed). For example '+rows[0].sid+', '+rows[0].name+'.'+(sk.length?' '+sk.length+' row(s) skipped, e.g. '+sk.slice(0,3).join('; ')+'.':''),'ok');render()},
- async allowloc(){if(locBusy)return;locBusy=true;showLoc('📍 Getting your location… choose Allow if your browser asks');
+ async allowloc(){if(AUTO_LOC){lastErrCode=0;autoLoc();return}if(locBusy)return;locBusy=true;showLoc('📍 Getting your location… choose Allow if your browser asks');
   try{lastPos=await getPos();permState='granted';showLoc()}catch(e){showLoc('📍 '+e.message)}finally{locBusy=false}},
  async chkid(){const id=normId($('#tid').value);if(!id)throw Error('Type a student ID to check');const r=await api.lookup(me.cls,id);note(r?id+' is on the class list: '+r.name+'.':id+' is NOT on the class list. Check the spelling, or check the ID column in your Excel file.',r?'ok':'er');render()},
  async addc(){const names=[...new Set($('#cn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];if(!names.length)throw Error('Enter at least one course name');if(names.some(n=>n.length>80))throw Error('Course names must be 80 characters or less');if(names.length>20)throw Error('Add 20 courses at most at a time');
