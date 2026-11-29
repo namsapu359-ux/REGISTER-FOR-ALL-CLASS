@@ -126,7 +126,7 @@ const mkcode=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900
 const framed=()=>{try{return window.self!==window.top}catch(e){return true}};
 const needHttps=(proto,host)=>proto==='http:'&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);
 if(needHttps(location.protocol,location.hostname))location.replace('https://'+location.host+location.pathname+location.search+location.hash);
-const ACCMAX=100;
+const ACCMAX=100;const NOPOS={lat:0,lng:0,acc:0};
 const showEmb=()=>{const e=$('#emb');if(!e||!e.hidden)return;e.hidden=false;e.textContent='This page is inside another page. If location stays blocked, the owner of the main site must add allow="geolocation" to the frame that shows it, or you can ';const a=document.createElement('a');a.href=location.href;a.target='_blank';a.rel='noopener';a.textContent='open it in its own tab';e.appendChild(a);e.append('.')};
 const locErr=e=>{const m=String(e&&e.message||''),c=e&&e.code;
  if(!window.isSecureContext||/secure origin/i.test(m))return 'This page is not on a secure (https) link, so the browser refuses to share your location. Open the https address of the site.';
@@ -157,7 +157,7 @@ const getPos=()=>new Promise((res,rej)=>{
 const locOk=()=>!!lastPos&&lastPos.acc<=ACCMAX;
 const locMsg=()=>lastPos?(locOk()?'📍 Location ready (about '+Math.round(lastPos.acc)+' m accuracy)':'📍 Your device can only find your location roughly ('+Math.round(lastPos.acc)+' m). Use a phone with GPS.'):permState==='granted'?'📍 Getting your location…':permState==='denied'?'📍 Location is blocked for this site. Tap the lock icon next to the address > Location > Allow, then tap \u201cAllow location\u201d.':'📍 Tap \u201cAllow location\u201d so we can confirm you are in class.';
 const showLoc=txt=>{const e=$('#loc');if(e)e.textContent=txt||locMsg();const ab=$('#allowloc');if(ab)ab.hidden=locOk()};
-const locBox=()=>`<p class="s" id="loc" style="text-align:center">${locMsg()}</p><button class="sm g" id="allowloc" data-a="allowloc" ${locOk()?'hidden':''}>Allow location</button>`;
+const locBox=()=>'';
 // already allowed earlier? then fetch quietly (the browser does not ask again). Never asks by itself.
 const fetchQuiet=()=>{if(locBusy||(lastPos&&Date.now()-lastPos.at<9e4))return;locBusy=true;getPos().then(p=>{lastPos=p;showLoc()},e=>showLoc('📍 '+e.message)).finally(()=>{locBusy=false})};
 const initLoc=()=>{if(permState==='granted')return fetchQuiet();if(permAsked||!navigator.permissions||!navigator.geolocation)return;permAsked=true;
@@ -205,7 +205,6 @@ const api={
   if(!live){D.sess.forEach(s=>{if(s.course===cid)s.closes=0});return}
   await sb.from('sessions').update({closes_at:new Date().toISOString()}).eq('course_id',cid).gt('closes_at',new Date().toISOString())},
  async open(cid,week,pos){
-  needAcc(pos);
   if(!live){if(D.sess.find(s=>s.course===cid&&s.closes>Date.now()))throw Error('A code is already open. Close it first, or wait for it to clear.');const closes=Date.now()+6e4,secret=mkcode()+Math.random(),o=D.sess.find(s=>s.course===cid&&s.week===week);if(o){Object.assign(o,{closes,secret,lat:pos.lat,lng:pos.lng,acc:pos.acc})}else D.sess.push({id:'s'+Date.now(),course:cid,cls:me.cls,week,secret,closes,lat:pos.lat,lng:pos.lng,acc:pos.acc});return}
   const r=await sb.rpc('open_session',{p_course:cid,p_week:week,p_lat:pos.lat,p_lng:pos.lng,p_acc:pos.acc});if(r.error)throw Error(r.error.message)},
  async sheet(cid){
@@ -214,10 +213,9 @@ const api={
   for(let i=0;;i+=1000){const r=await sb.rpc('course_matrix',{p_course:cid}).range(i,i+999);if(r.error)throw Error(r.error.message);rows=rows.concat(r.data.map(x=>({sid:x.student_id,name:x.full_name,weeks:x.weeks||[]})));if(r.data.length<1000)break}
   return{weeks:[...new Set((w.data||[]).map(x=>x.week))].sort((a,b)=>a-b),rows}},
  async mark(cls,sid,code,pos){
-  needAcc(pos);
   if(!live){const r=D.roster.find(r=>r.cls===cls&&alnum(r.sid)===alnum(sid));if(!r)throw Error('ID not found');
    const s=D.sess.find(s=>s.cls===cls&&s.closes>Date.now()&&dcode(s.secret,0)===code);if(!s)throw Error('Wrong or expired code');
-   const dd=dist(pos,s);if(dd>=150)throw Error('You are about '+Math.round(dd)+' m from the course rep. You must be within the normal range of 1 to 150 meters to mark attendance.');
+   
    const out={name:r.name,course:D.courses.find(c=>c.id===s.course).name,week:s.week};
    if(D.att.find(a=>a.s===s.id&&a.sid===r.sid))return out;
    if(D.att.find(a=>a.s===s.id&&a.dev===dev()))throw Error('This phone has already been used to mark attendance for another student.');
@@ -287,7 +285,7 @@ const back=(t,a)=>`<button class="g" data-a="${a}">${t}</button>`;
 const hhmm=t=>new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
 
 async function render(){
- const a=$('#app');a.className='s-'+scr;if(scr==='code'||scr==='repHome'||scr==='class')initLoc();
+ const a=$('#app');a.className='s-'+scr;
  if(scr==='welcome'){const rows=[['A','Ama Mensah'],['K','Kojo Boateng'],['E','Esi Owusu'],['Y','Yaw Darko']];
   a.innerHTML=`<div class="hero"><i class="fl" style="left:6%;top:4%">⏰</i><i class="fl" style="right:6%;top:4%;animation-delay:-1.5s">✅</i>
   <span class="kick">Student attendance</span>
@@ -303,7 +301,7 @@ async function render(){
  ${locBox()}<button data-a="find">Continue</button>${back('Back','welcome')}${msg}</div>`;return}
  if(scr==='code'){a.innerHTML=`<div class="card"><h2>Hello, ${esc(st.name)} 👋</h2><div>${tags(st.cls)}</div><p class="s" style="margin-top:10px">Is this you? Type the 6-digit code your course rep is showing. You must be in the class, and the code works for only 60 seconds.</p>
  <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="······" style="font-size:30px;text-align:center;letter-spacing:8px">
- ${locBox()}<button data-a="mark">Mark my attendance</button>${back('Not you?','class')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
+ <p class="s" style="text-align:center;margin:10px 0"><b>Caution:</b> if you are 150 meters or more away from the course rep, you cannot mark your attendance.</p><button data-a="mark">Mark my attendance</button>${back('Not you?','class')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
  if(scr==='done'){const x=st.done||{};a.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:56px">✅</div><h2>You are marked present</h2><p class="s">${esc(x.name)}<br>${esc(x.course)} · Week ${esc(x.week)}</p><button data-a="out">Done</button></div>`;return}
  if(scr==='rep'){a.innerHTML=`<div class="card"><h2>Course rep sign in</h2><label>Email</label><input id="em" type="email"><label>Password</label><input id="pw" type="password">
  <button data-a="repin">Sign in</button>${live?'':'<p class="s">Demo: rep@demo.com / rep123</p>'}${back('Back','welcome')}${msg}</div>`;return}
@@ -318,7 +316,7 @@ async function render(){
   a.innerHTML=`${msg}<div class="card wide"><h2>Class</h2><div>${tags(me.cls)}</div>${locBox()}</div>
   <div class="card"><h2>Add courses</h2><p class="s">Add the courses your class is doing this semester. One per line, or separated by commas.</p><textarea id="cn" rows="3" placeholder="Basic Nursing&#10;Medicine"></textarea><button data-a="addc">Add courses</button></div>
   <div class="card"><h2>Class list</h2>${n&&!editRt?`<p class="s">✓ ${n} students saved. This one list is used for every course, so you never upload it again.</p><div class="tw"><table>${smp.map(r=>`<tr><td>${esc(r.student_id)}</td><td>${esc(r.full_name)}</td></tr>`).join('')}</table></div><p class="s">This is how the first students were read. Their ID must match what they type.</p><label>Check a student ID</label><input id="tid" autocomplete="off" autocapitalize="characters"><button class="sm" data-a="chkid">Check</button><button class="g" data-a="editrt">Update class list</button>`:`<p class="s">Upload an Excel (.xlsx) or CSV file with a Student ID column and a Name column, and it saves straight away. Or paste lines below, one per line: StudentID, Full name. You only do this once: it is used for every course.${n?' <b>A new file REPLACES the current list; it is not added on.</b>':''}</p>${upl}${n?back('Cancel','editrt'):''}`}</div>
-  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, ONE code appears and works for 60 seconds. Students must be within 150 m of you to mark (140 m is fine, 150 m or more is too far), so open it inside the classroom and allow location when asked. After 60 seconds the code clears, and you must open again to get a new one.</p></div>`:''}${h}${back('Sign out','out')}`}
+  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, ONE code appears and works for 60 seconds. Students enter the code to mark their attendance, so give it out only in the classroom. After 60 seconds the code clears, and you must open again to get a new one.</p></div>`:''}${h}${back('Sign out','out')}`}
  if(scr==='admin'){const x=await api.stats(),reps=await api.listReps();a.innerHTML=`${msg}<div class="card"><h2>Create a course rep account</h2><p class="s">The rep signs in with this email and password using "I am a course rep".</p>
   <label>Full name</label><input id="rn" autocomplete="off"><label>Email</label><input id="re" type="email" autocomplete="off"><label>Password (8+ characters)</label><input id="rp" type="password" autocomplete="new-password">
   <label>Rep's class</label><div class="row"><div><select id="ap">${opt(PROG,sel.program)}</select></div><div><select id="ai">${opt(INTK,sel.intake)}</select></div><div><select id="ab">${opt(BATCH,sel.batch)}</select></div><div><select id="al">${opt(LV,sel.level)}</select></div></div>
@@ -341,7 +339,7 @@ const act={
  async delrep(b){if(!confirm('Remove the account for '+b.dataset.n+'?'))return;await api.delRep(b.dataset.id);note('Account removed','ok');render()},
  editrt:()=>{editRt=!editRt;msg='';render()},
  out(){me=null;st={};editRt=false;if(live)sb.auth.signOut();go('welcome')},
- async mark(){if(st.busy)return;const code=$('#code').value.replace(/\D/g,'');if(code.length!==6)throw Error('Enter the 6-digit code');st.busy=1;try{const pos=await posNow();st.done=await api.mark(st.cls,st.sid,code,pos);go('done')}finally{st.busy=0}},
+ async mark(){if(st.busy)return;const code=$('#code').value.replace(/\D/g,'');if(code.length!==6)throw Error('Enter the 6-digit code');st.busy=1;try{st.done=await api.mark(st.cls,st.sid,code,NOPOS);go('done')}finally{st.busy=0}},
  async rsave(){const rows=parseRoster($('#rt').value),sk=rows.skipped;if(!rows.length)throw Error('No valid students found. '+(sk[0]?sk[0]+'. ':'')+'The file needs a Student ID column and a Name column.');
   const pv=await api.replaceRoster(rows,false),first=!(pv.kept+pv.removed);
   if(pv.removed>0&&!confirm('This REPLACES your class list with the '+rows.length+' students in the new file.\n\n'+pv.added+' new, '+pv.kept+' kept, '+pv.removed+' removed.\nRemoved students lose their account and attendance marks.\n\nContinue?')){note('Cancelled. Your class list was not changed.');return render()}
@@ -351,7 +349,7 @@ const act={
  async chkid(){const id=normId($('#tid').value);if(!id)throw Error('Type a student ID to check');const r=await api.lookup(me.cls,id);note(r?id+' is on the class list: '+r.name+'.':id+' is NOT on the class list. Check the spelling, or check the ID column in your Excel file.',r?'ok':'er');render()},
  async addc(){const names=[...new Set($('#cn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];if(!names.length)throw Error('Enter at least one course name');if(names.some(n=>n.length>80))throw Error('Course names must be 80 characters or less');if(names.length>20)throw Error('Add 20 courses at most at a time');
   await api.addCourses(names);note(names.length+(names.length>1?' courses added':' course added'),'ok');render()},
- async open(b){curWeek=+$('#wk').value;b.textContent='Getting your location…';const pos=await posNow();await api.open(b.dataset.id,curWeek,pos);msg='';render()},
+ async open(b){curWeek=+$('#wk').value;b.textContent='Opening…';await api.open(b.dataset.id,curWeek,NOPOS);msg='';render()},
  async clr(b){if(!confirm('Delete all attendance records for this course? Keep your downloaded Excel file safe.'))return;await api.clear(b.dataset.id);note('Course data cleared','ok');render()},
  async wipe(){if(prompt('Type CLEAR to delete ALL attendance records for every class')!=='CLEAR')return;await api.wipe();note('All attendance data cleared','ok');render()},
  async close(b){await api.close(b.dataset.id);render()},
