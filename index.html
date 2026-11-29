@@ -77,6 +77,7 @@ button.g{background:transparent;color:var(--pri);border:1.5px solid var(--bd);bo
 .dot{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:36px;height:36px;display:grid;place-items:center;cursor:pointer;z-index:5;opacity:.45;transition:opacity .2s}
 .dot::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--mut)}.dot:hover,.dot:focus-visible{opacity:1;outline:0}
 .hint{font-size:13px;color:var(--mut)}
+.bar{height:10px;border-radius:6px;background:var(--bd);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pri),var(--pri2))}
 #err{margin:0 0 12px;padding:11px 13px;border:1px solid var(--er);border-radius:12px;color:var(--er);background:var(--card);font-size:14px;font-weight:600;word-break:break-word}#err[hidden]{display:none}
 [hidden]{display:none!important}
 #emb{margin:0 0 12px;padding:11px 13px;border:1px solid var(--pri);border-radius:12px;background:var(--card);font-size:14px;font-weight:600;word-break:break-word}#emb[hidden]{display:none}#emb a{color:var(--pri)}
@@ -261,8 +262,8 @@ const api={
  async delRep(id){
   if(!live){D.users=D.users.filter(u=>u.id!==id);return}
   const r=await sb.rpc('admin_delete_rep',{p_user:id});if(r.error)throw Error(r.error.message)},
- async stats(){if(!live)return{mb:0,rows:D.att.length};const r=await sb.rpc('admin_stats');if(r.error)throw Error(r.error.message);return r.data},
- async wipe(){if(!live){D.sess=[];D.att=[];return}const r=await sb.rpc('admin_clear_all');if(r.error)throw Error(r.error.message)}
+ async stats(){if(!live)return{mb:0,rows:D.att.length,students:D.roster.length,courses:D.courses.length};const r=await sb.rpc('admin_stats');if(r.error)throw Error(r.error.message);return r.data},
+ async newTerm(full){if(!live){D.sess=[];D.att=[];D.courses=[];D.roster=[];D.users=D.users.filter(u=>u.role!=='student'&&!(full&&u.role==='rep'));return}const r=await sb.rpc('admin_new_term',{p_full:!!full});if(r.error)throw Error(r.error.message)}
 };
 
 const normId=x=>String(x==null?'':x).replace(/\s+/g,'').toUpperCase(),alnum=x=>normId(x).replace(/[^A-Z0-9]/g,'');
@@ -325,15 +326,17 @@ async function render(){
   const upl=`<textarea id="rt" rows="5" placeholder="S001, Ama Mensah&#10;S002, Kojo Boateng"></textarea><input id="rf" type="file" accept=".xlsx,.xls,.csv,.txt" style="margin-top:8px"><button data-a="rsave">Save class list</button>`;
   a.innerHTML=`${msg}<div class="card wide"><h2>Class</h2><div>${tags(me.cls)}</div>${locBox()}</div>
   <div class="card"><h2>Add courses</h2><p class="s">Add the courses your class is doing this semester. One per line, or separated by commas.</p><textarea id="cn" rows="3" placeholder="Basic Nursing&#10;Medicine"></textarea><button data-a="addc">Add courses</button></div>
-  <div class="card"><h2>Class list</h2>${n&&!editRt?`<p class="s">✓ ${n} students saved. This one list is used for every course, so you never upload it again.</p><div class="tw"><table>${smp.map(r=>`<tr><td>${esc(r.student_id)}</td><td>${esc(r.full_name)}</td></tr>`).join('')}</table></div><p class="s">This is how the first students were read. Their ID must match what they type.</p><label>Check a student ID</label><input id="tid" autocomplete="off" autocapitalize="characters"><button class="sm" data-a="chkid">Check</button><button class="g" data-a="editrt">Update class list</button>`:`<p class="s">Upload an Excel (.xlsx) or CSV file with a Student ID column and a Name column, and it saves straight away. Or paste lines below, one per line: StudentID, Full name. You only do this once: it is used for every course.${n?' <b>A new file REPLACES the current list; it is not added on.</b>':''}</p>${upl}${n?back('Cancel','editrt'):''}`}</div>
+  <div class="card"><h2>Class list</h2>${n&&!editRt?`<p class="s">✓ ${n} students saved. This one list is used for every course, so you never upload it again.</p><div class="tw"><table>${smp.map(r=>`<tr><td>${esc(r.student_id)}</td><td>${esc(r.full_name)}</td></tr>`).join('')}</table></div><p class="s">This is how the first students were read. Their ID must match what they type.</p><label>Check a student ID</label><input id="tid" autocomplete="off" autocapitalize="characters"><button class="sm" data-a="chkid">Check</button><button class="g" data-a="editrt">Update class list</button>`:`<p class="s">Upload an Excel (.xlsx) or CSV file with a Student ID column and a Name column, and it saves straight away. The file itself is not uploaded or stored: your browser reads the names, and only the IDs and names are saved. Or paste lines below, one per line: StudentID, Full name. You only do this once: it is used for every course.${n?' <b>A new file REPLACES the current list; it is not added on.</b>':''}</p>${upl}${n?back('Cancel','editrt'):''}`}</div>
   ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, ONE code appears and works for 60 seconds. Students must be within about 50 m of you to mark, so open it inside the classroom and allow location when asked. After 60 seconds the code clears, and you must open again to get a new one.</p></div>`:''}${h}${back('Sign out','out')}`}
- if(scr==='admin'){const x=await api.stats(),reps=await api.listReps();a.innerHTML=`${msg}<div class="card"><h2>Create a course rep account</h2><p class="s">The rep signs in with this email and password using "I am a course rep".</p>
+ if(scr==='admin'){const x=await api.stats(),reps=await api.listReps(),mb=+x.mb||0,pct=Math.min(100,Math.round(mb/5)),room=Math.max(0,Math.floor(Math.max(0,450-mb)*1e6/150)).toLocaleString('en-US');a.innerHTML=`${msg}<div class="card"><h2>Create a course rep account</h2><p class="s">The rep signs in with this email and password using "I am a course rep".</p>
   <label>Full name</label><input id="rn" autocomplete="off"><label>Email</label><input id="re" type="email" autocomplete="off"><label>Password (8+ characters)</label><input id="rp" type="password" autocomplete="new-password">
   <label>Rep's class</label><div class="row"><div><select id="ap">${opt(PROG,sel.program)}</select></div><div><select id="ai">${opt(INTK,sel.intake)}</select></div><div><select id="ab">${opt(BATCH,sel.batch)}</select></div><div><select id="al">${opt(LV,sel.level)}</select></div></div>
   <button data-a="mkrep">Create rep account</button></div>
   <div class="card"><h2>Course reps (${reps.length})</h2>${reps.map(r=>`<div style="padding:12px 0;border-bottom:1px solid var(--bd)"><b>${esc(r.name)}</b><div class="hint">${esc(r.email)}</div><div>${tags(r.cls)}</div><button class="sm g" data-a="delrep" data-id="${esc(r.id)}" data-n="${esc(r.name)}">Remove</button></div>`).join('')||'<p class="s">No course reps yet.</p>'}</div>
   <div class="card"><h2>Change admin password</h2><p class="s">Only you should know this password. Use a long one nobody can guess.</p><label>New password (8+ characters)</label><input id="np" type="password" autocomplete="new-password"><label>Confirm new password</label><input id="np2" type="password" autocomplete="new-password"><button data-a="chpw">Change password</button></div>
-  <div class="card"><h2>Super admin</h2><p class="s">Database: ${esc(x.mb)} MB of 500 MB. Attendance records: ${esc(x.rows)}.</p><button data-a="wipe">Clear ALL attendance data</button></div>
+  <div class="card"><h2>Storage</h2><p class="s">Database: ${esc(mb)} MB of 500 MB (${pct}%). Marks saved: ${esc(x.rows)}. Students on class lists: ${esc(x.students||0)}.</p><div class="bar"><i style="width:${pct}%;${pct>80?'background:var(--er)':''}"></i></div><p class="s">Room for about ${esc(room)} more attendance marks. A whole term of 2,000 students, 8 courses and 22 weeks uses roughly 55 MB.</p>
+  <button class="g" data-a="newterm">Start a new term</button><p class="s">Clears all attendance, courses and class lists for every class. Keeps the admin and course rep accounts.</p>
+  <button class="g" data-a="fullreset">Full reset</button><p class="s">Does the same and also deletes every course rep account. Only the admin stays.</p></div>
   ${back('Sign out','out')}`}
 }
 
@@ -361,7 +364,8 @@ const act={
   await api.addCourses(names);note(names.length+(names.length>1?' courses added':' course added'),'ok');render()},
  async open(b){curWeek=+$('#wk').value;b.textContent='Getting your location…';const pos=await posNow();await api.open(b.dataset.id,curWeek,pos);msg='';render()},
  async clr(b){if(!confirm('Delete all attendance records for this course? Keep your downloaded Excel file safe.'))return;await api.clear(b.dataset.id);note('Course data cleared','ok');render()},
- async wipe(){if(prompt('Type CLEAR to delete ALL attendance records for every class')!=='CLEAR')return;await api.wipe();note('All attendance data cleared','ok');render()},
+ async newterm(){if(prompt('This clears ALL attendance, courses and class lists for every class, and cannot be undone.\n\nType CLEAR to continue')!=='CLEAR')return;await api.newTerm(false);note('New term started: attendance, courses and class lists cleared','ok');render()},
+ async fullreset(){if(prompt('This clears everything AND deletes every course rep account. Only the admin stays. It cannot be undone.\n\nType RESET to continue')!=='RESET')return;await api.newTerm(true);note('Full reset done: everything cleared and all course rep accounts removed','ok');render()},
  async close(b){await api.close(b.dataset.id);render()},
  async xls(b){if(!window.XLSX)throw Error('Excel library did not load. Check your internet connection.');const sh=await api.sheet(b.dataset.id);
   const head=['ID','Name',...sh.weeks.map(w=>'W'+w),'Total'];
