@@ -104,6 +104,19 @@ button.g{background:transparent;color:var(--pri);border:1.5px solid var(--bd);bo
 </main>
 <div class="dot" id="adm" role="button" tabindex="0" aria-label="Admin"></div>
 <script>
+/* ---- three running stars: shows while anything you tapped is still working ---- */
+(function(){
+ const css=document.createElement('style');
+ css.textContent='#starbar{position:fixed;top:12px;left:50%;transform:translate(-50%,-90px);background:rgba(20,22,34,.9);color:#ffd23d;padding:8px 18px;border-radius:999px;font-size:18px;display:flex;gap:8px;z-index:2147483647;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.25)}#starbar.on{opacity:1;transform:translate(-50%,0)}#starbar i{font-style:normal;display:inline-block;animation:starrun .9s ease-in-out infinite}#starbar i:nth-child(2){animation-delay:.15s}#starbar i:nth-child(3){animation-delay:.3s}@keyframes starrun{0%,80%,100%{transform:translateY(0) scale(.8);opacity:.45}40%{transform:translateY(-7px) scale(1.25);opacity:1}}@media (prefers-reduced-motion:reduce){#starbar i{animation:none;opacity:1}}';
+ document.head.appendChild(css);
+ const el=document.createElement('div');el.id='starbar';el.setAttribute('role','status');el.setAttribute('aria-label','Working');el.innerHTML='<i>\u2605</i><i>\u2605</i><i>\u2605</i>';
+ document.body.appendChild(el);
+ let n=0,t=0,fs=0;
+ window.__busy=d=>{n=Math.max(0,n+d);clearTimeout(t);clearTimeout(fs);
+  if(n>0){t=setTimeout(()=>el.classList.add('on'),120);fs=setTimeout(()=>{n=0;el.classList.remove('on')},60000)}else el.classList.remove('on')};
+ const f=window.fetch;
+ if(f)window.fetch=function(){window.__busy(1);let p;try{p=f.apply(this,arguments)}catch(e){window.__busy(-1);throw e}return p.finally(()=>window.__busy(-1))};
+})();
 const CFG={url:'https://veovcuveahclbkvtfzwc.supabase.co',key:'sb_publishable_gNffGLiAKkiv_bUSbAFsrg_ZKrf3lvw'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -271,6 +284,23 @@ const clearStu=()=>{try{localStorage.removeItem(SVK)}catch(e){}};
 // Safety: a course rep or admin who leaves the page open is signed out after 20 minutes of no use.
 let idleAt=Date.now();['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>{idleAt=Date.now()},{passive:true}));
 setInterval(()=>{if((scr==='repHome'||scr==='admin')&&Date.now()-idleAt>20*60*1000){me=null;st={};if(live)sb.auth.signOut();go('welcome')}},30000);
+
+// On-screen register: a green tick when the student came, a small faint cross when they did not.
+const showRegister=(title,sh)=>{
+ const old=$('#regbox');if(old)old.remove();
+ const box=document.createElement('div');box.id='regbox';box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:99998;padding:12px';
+ let body;
+ if(!sh.weeks.length)body='<p style="margin:14px 0;color:#555">No attendance has been taken for this course yet.</p>';
+ else{
+  const th='padding:6px 8px;border-bottom:1px solid #ddd;text-align:center;white-space:nowrap;background:#f6f6f6;position:sticky;top:0';
+  body='<div style="overflow:auto;max-height:65vh;margin:10px 0"><table style="border-collapse:collapse;font-size:13px;width:100%"><tr><th style="'+th+';text-align:left">ID</th><th style="'+th+';text-align:left">Name</th>'+sh.weeks.map(w=>'<th style="'+th+'">W'+esc(w)+'</th>').join('')+'<th style="'+th+'">Total</th></tr>'+
+  sh.rows.map(r=>'<tr><td style="padding:5px 8px;border-bottom:1px solid #eee;white-space:nowrap">'+esc(r.sid)+'</td><td style="padding:5px 8px;border-bottom:1px solid #eee;white-space:nowrap">'+esc(r.name)+'</td>'+
+   sh.weeks.map(w=>'<td style="padding:5px 8px;border-bottom:1px solid #eee;text-align:center">'+(r.weeks.includes(w)?'<span style="color:#1b9d5f;font-weight:700">\u2713</span>':'<span style="color:#cfcfcf;font-size:10px">\u2717</span>')+'</td>').join('')+
+   '<td style="padding:5px 8px;border-bottom:1px solid #eee;text-align:center;font-weight:600">'+r.weeks.length+'/'+sh.weeks.length+'</td></tr>').join('')+'</table></div>';
+ }
+ box.innerHTML='<div style="background:#fff;color:#111;border-radius:16px;padding:16px;max-width:96vw;width:640px;font:15px system-ui,sans-serif"><b>'+esc(title)+' · register</b>'+body+'<button id="regx" style="padding:10px 22px;border-radius:12px;border:1px solid #ccc;background:#f4f4f4">Close</button></div>';
+ document.body.appendChild(box);$('#regx').addEventListener('click',()=>box.remove());
+};
 const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const needAcc=p=>{if(!p||!(p.acc<=ACCMAX))throw Error('Your device can only find your location roughly'+(p&&p.acc?' (about '+Math.round(p.acc)+' m off)':'')+'. Use a phone with GPS, turn on precise location, and try again.')};
 const dcode=(s,k)=>String(100000+Math.abs([...s+':'+k].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7))%900000);
@@ -429,7 +459,7 @@ async function render(){
  <button data-a="admin">Sign in</button>${live?'':'<p class="s">Demo: admin@demo.com / admin123</p>'}${back('Back','welcome')}${msg}</div>`;return}
  if(scr==='repHome'){const cs=await api.courses(),n=await api.rosterCount(),smp=n?await api.rosterSample():[];let h='';
   for(const c of cs){const s=await api.active(c.id);h+=`<div class="card" style="background:var(--bg)"><b>${esc(c.name)}</b>`;
-   const dl=`<button class="sm g" data-a="xls" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Download Excel</button><button class="sm g" data-a="clr" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Clear semester data</button><button class="sm g" data-a="delc" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Delete course</button>`;
+   const dl=`<button class="sm g" data-a="viewreg" data-id="${esc(c.id)}" data-n="${esc(c.name)}">View register</button><button class="sm g" data-a="xls" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Download Excel</button><button class="sm g" data-a="clr" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Clear semester data</button><button class="sm g" data-a="delc" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Delete course</button>`;
    if(s){const rows=await api.list(s);h+=`<div class="code" data-live="${esc(c.id)}" data-sid="${esc(s.id)}" data-wk="${esc(s.week)}" data-exp="0">······</div><p class="s" style="text-align:center"></p><p class="s" style="text-align:center">Week ${esc(s.week)}: this code is shown once and works for 5 minutes. ${rows.length} marked so far.</p><div class="tw"><table>${rows.slice(-8).reverse().map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.sid)}</td><td>${hhmm(r.t)}</td></tr>`).join('')}</table></div><button class="sm" data-a="repHome">Refresh</button>${dl}<button class="sm g" data-a="close" data-id="${esc(c.id)}">Close</button>`}
    else h+=`<br><button class="sm" data-a="open" data-id="${esc(c.id)}">Accept &amp; open</button>${dl}`;h+='</div>'}
   const upl=`<textarea id="rt" rows="5" placeholder="S001, Ama Mensah&#10;S002, Kojo Boateng"></textarea><input id="rf" type="file" accept=".xlsx,.xls,.csv,.txt" style="margin-top:8px"><button data-a="rsave">Save class list</button>`;
@@ -478,7 +508,7 @@ const act={
  async close(b){await api.close(b.dataset.id);render()},
  async xls(b){const sh=await api.sheet(b.dataset.id);
   const head=['ID','Name',...sh.weeks.map(w=>'W'+w),'Total'];
-  const body=sh.rows.map(r=>[r.sid,r.name,...sh.weeks.map(w=>r.weeks.includes(w)?1:''),r.weeks.length]);
+  const body=sh.rows.map(r=>[r.sid,r.name,...sh.weeks.map(w=>r.weeks.includes(w)?'✓':'✗'),r.weeks.length]);
   const fname=(b.dataset.n||'course').replace(/[^\w-]+/g,'_')+'_attendance';
   const csv='\ufeff'+[head,...body].map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');
   let xb=null;
@@ -486,12 +516,13 @@ const act={
    xb=new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}catch(e){xb=null}}
   offerFiles(fname,xb,new Blob([csv],{type:'text/csv;charset=utf-8'}));
   await api.exported(b.dataset.id);note(xb?'Register ready. Use the green button in the box to save it.':'Excel library did not load, so use the CSV button (it opens in Excel).','ok');render()},
+ async viewreg(b){const sh=await api.sheet(b.dataset.id);showRegister(b.dataset.n||'Course',sh)},
  async delc(b){const nm=b.dataset.n||'';const typed=await secureConfirm('Delete the course “'+nm+'”?',nm);if(typed===null)return;await api.delCourse(b.dataset.id,typed);note('Course deleted permanently','ok');render()},
  async setcls(){await api.setClass($('#mylv').value,$('#mysm').value);me=live?await prof(me.id):me;note('Level and semester saved','ok');render()},
  async adminset(b){await api.adminSetClass(b.dataset.id,$('#lv_'+b.dataset.id).value,$('#sm_'+b.dataset.id).value);note('Level and semester saved','ok');render()},
 };
-$('#app').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;try{await act[b.dataset.a](b)}catch(x){note(x.message,'er');render()}});
-$('#app').addEventListener('input',async e=>{if(e.target.id==='sid'){st.sid=e.target.value;return}if(e.target.id!=='code')return;const v=e.target.value.replace(/\D/g,'');e.target.value=v;if(v.length===4){try{await act.mark()}catch(x){note(x.message,'er');render()}}});
+$('#app').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;__busy(1);try{await act[b.dataset.a](b)}catch(x){note(x.message,'er');render()}finally{__busy(-1)}});
+$('#app').addEventListener('input',async e=>{if(e.target.id==='sid'){st.sid=e.target.value;return}if(e.target.id!=='code')return;const v=e.target.value.replace(/\D/g,'');e.target.value=v;if(v.length===4){__busy(1);try{await act.mark()}catch(x){note(x.message,'er');render()}finally{__busy(-1)}}});
 $('#app').addEventListener('change',async e=>{if(e.target.id!=='rf'||!e.target.files[0])return;try{$('#rt').value=await fileToText(e.target.files[0]);await act.rsave()}catch(x){note(x.message,'er');render()}});
 $('#adm').addEventListener('click',()=>{if(me&&me.role==='admin')return go('admin');me=null;st={};go('adminin')});
 $('#adm').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.target.click()}});
