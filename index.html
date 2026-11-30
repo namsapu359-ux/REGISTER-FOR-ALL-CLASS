@@ -168,7 +168,7 @@ const dev=()=>{let d='';try{d=localStorage.getItem('dv')||''}catch(e){}if(d.leng
 
 // ===== RADAR =====
 // Students on the code screen share their location every 10 s (radar_ping).
-// The course rep's page scans every 4 s (radar_scan) and draws everyone on a 150 m radar.
+// The course rep's page scans every 4 s (radar_scan) and draws everyone on a 100 m radar.
 let pingT=0,pingBusy=0,pingStat='',studW=0,liveFix=null;
 const hm=()=>new Date().toTimeString().slice(0,8);
 const setLink=t=>{pingStat=t;const e=$('#plink');if(e)e.textContent=t};
@@ -190,7 +190,7 @@ const pingTick=async()=>{if(pingBusy||scr!=='code'||!st.cls||!st.sid)return;
   if(r.error){setLink('Radar link problem: '+r.error.message);pingMsg=''}
   else if(!x.ok){setLink('Radar link problem: '+(x.msg||'unknown'));pingMsg=''}
   else{setLink('Radar link OK: your location reached the course rep at '+hm()+' (accuracy about '+Math.round(p.acc)+' m).'+(p.acc>100?' Weak GPS: go near a window or outside so you can mark.':''));
-   pingMsg=x.open?(x.in_range?'\ud83d\udccd You are inside the course rep\u2019s radar ('+x.dist+' m). Enter the code now.':'\ud83d\udccd You are outside the course rep\u2019s radar ('+x.dist+' m). You must be within 150 meters of the course rep.'):'\ud83d\udccd Your location is shared. You will show on the course rep\u2019s radar.'}
+   pingMsg=x.open?(x.in_range?'\ud83d\udccd You are inside the course rep\u2019s radar ('+x.dist+' m). Enter the code now.':'\ud83d\udccd You are outside the course rep\u2019s radar ('+x.dist+' m). You must be within 100 meters of the course rep.'):'\ud83d\udccd Your location is shared. You will show on the course rep\u2019s radar.'}
   showLoc(pingMsg||undefined)}catch(e){setLink('Radar link problem: '+(e.message||e))}finally{pingBusy=0}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pingTick()});
 let radarT=0,radarW=0,radarPos=null,radarData=[],radarBusy=0,radarAnim=0,radarVer=0,radarShown=-1,radarErr='';
@@ -208,17 +208,17 @@ const radarDraw=()=>{const cv=$('#radar');if(!cv||scr!=='repHome'){radarAnim=0;r
  const g=cv.getContext('2d'),W=cv.width,c=W/2,R=c-16,t=Date.now();g.clearRect(0,0,W,W);
  g.fillStyle='#06281f';g.beginPath();g.arc(c,c,R+8,0,7);g.fill();
  g.strokeStyle='rgba(120,255,190,.45)';g.lineWidth=1;g.font='11px sans-serif';
- [50,100,150].forEach(m=>{const r=R*m/150;g.beginPath();g.arc(c,c,r,0,7);g.stroke();g.fillStyle='rgba(160,255,210,.75)';g.fillText(m+' m',c+4,c-r+12)});
+ [25,50,100].forEach(m=>{const r=R*m/100;g.beginPath();g.arc(c,c,r,0,7);g.stroke();g.fillStyle='rgba(160,255,210,.75)';g.fillText(m+' m',c+4,c-r+12)});
  g.beginPath();g.moveTo(c-R,c);g.lineTo(c+R,c);g.moveTo(c,c-R);g.lineTo(c,c+R);g.stroke();
  g.save();g.translate(c,c);g.rotate((t/2500%1)*Math.PI*2);g.fillStyle='rgba(80,255,170,.2)';g.beginPath();g.moveTo(0,0);g.arc(0,0,R,-.55,0);g.closePath();g.fill();g.strokeStyle='rgba(120,255,190,.9)';g.beginPath();g.moveTo(0,0);g.lineTo(R,0);g.stroke();g.restore();
  g.fillStyle='#4aa3ff';g.beginPath();g.arc(c,c,6,0,7);g.fill();
- radarData.forEach(s=>{const inr=s.dist<150,r=R*Math.min(s.dist,150)/150,th=s.brg*Math.PI/180,x=c+Math.sin(th)*r,y=c-Math.cos(th)*r;
+ radarData.forEach(s=>{const inr=s.dist<100,r=R*Math.min(s.dist,100)/100,th=s.brg*Math.PI/180,x=c+Math.sin(th)*r,y=c-Math.cos(th)*r;
   g.fillStyle=!inr?'#ff5d5d':(s.acc>100?'#ffd23d':'#3dff9a');g.beginPath();g.arc(x,y,5,0,7);g.fill();g.fillStyle='#fff';g.font='10px sans-serif';g.fillText(String(s.name||s.sid).split(' ')[0].slice(0,10),x+7,y+3)});
  if(radarShown!==radarVer){radarShown=radarVer;
   const info=$('#radarInfo'),list=$('#radarList');
   if(info)info.textContent=radarErr?('Radar problem: '+radarErr):!radarPos?(permState==='granted'||lastPos?'Finding your position\u2026':'Tap \u201cAllow location\u201d above to switch the radar on.'):('Radar v2 is on. Your GPS accuracy is about '+Math.round(radarPos.acc)+' m. Students seen in the last 2 minutes: '+radarData.length+'.'+(radarPos.acc>75?' That is weak: go near a window or outside before you open attendance.':''));
-  if(list){const ins=radarData.filter(s=>s.dist<150),out=radarData.filter(s=>s.dist>=150);
-   list.innerHTML=(ins.length?'<b style="color:#1b9d5f">✅ Green, inside the radar ('+ins.length+'), can mark now:</b> '+ins.map(s=>'<span style="color:#1b9d5f;font-weight:600">'+esc(s.name)+'</span> ('+s.dist+' m'+(s.acc>100?', weak GPS':'')+')').join(', '):'No student is inside the radar yet.')+(out.length?'<br><b style="color:#d33">Outside 150 m ('+out.length+'):</b> '+out.map(s=>esc(s.name)+' ('+s.dist+' m)').join(', '):'')}}};
+  if(list){const ins=radarData.filter(s=>s.dist<100),out=radarData.filter(s=>s.dist>=100);
+   list.innerHTML=(ins.length?'<b style="color:#1b9d5f">✅ Green, inside the radar ('+ins.length+'), can mark now:</b> '+ins.map(s=>'<span style="color:#1b9d5f;font-weight:600">'+esc(s.name)+'</span> ('+s.dist+' m'+(s.acc>100?', weak GPS':'')+')').join(', '):'No student is inside the radar yet.')+(out.length?'<br><b style="color:#d33">Outside 100 m ('+out.length+'):</b> '+out.map(s=>esc(s.name)+' ('+s.dist+' m)').join(', '):'')}}};
 setInterval(()=>{pingSync();radarSync()},1500);
 
 // Download helper: tries the download automatically, and ALSO shows real tap-to-download buttons
@@ -237,10 +237,44 @@ const offerFiles=(name,xlsxBlob,csvBlob)=>{
  const c=document.createElement('button');c.textContent='Close';c.style.cssText='margin-top:6px;padding:10px 22px;border-radius:12px;border:1px solid #ccc;background:#f4f4f4';c.addEventListener('click',()=>box.remove());card.appendChild(c);
  box.appendChild(card);document.body.appendChild(box);
  try{if(x)x.click()}catch(e){}};
+
+// Secure confirmation for permanent deletes: type the exact name and re-enter your password.
+const secureConfirm=(title,expected)=>new Promise(resolve=>{
+ const box=document.createElement('div');box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px';
+ const c=document.createElement('div');c.style.cssText='background:#fff;color:#111;border-radius:16px;padding:20px;max-width:380px;width:100%;font:15px system-ui,sans-serif';
+ const t=document.createElement('b');t.textContent=title;t.style.color='#b00020';c.appendChild(t);
+ const d=document.createElement('p');d.style.cssText='font-size:13px;color:#444;margin:8px 0';d.textContent='This permanently removes it from the system, with no way to get it back. Download the Excel register first if you need the records.';c.appendChild(d);
+ const l1=document.createElement('label');l1.textContent='Type  '+expected+'  to confirm';l1.style.cssText='display:block;font-size:13px;margin-top:8px';c.appendChild(l1);
+ const i1=document.createElement('input');i1.autocomplete='off';i1.style.cssText='width:100%;box-sizing:border-box;padding:10px;margin:4px 0;border:1px solid #bbb;border-radius:10px';c.appendChild(i1);
+ const l2=document.createElement('label');l2.textContent='Your password';l2.style.cssText='display:block;font-size:13px;margin-top:8px';c.appendChild(l2);
+ const i2=document.createElement('input');i2.type='password';i2.autocomplete='current-password';i2.style.cssText=i1.style.cssText;c.appendChild(i2);
+ const er=document.createElement('div');er.style.cssText='color:#b00020;font-size:13px;min-height:18px;margin:4px 0';c.appendChild(er);
+ const row=document.createElement('div');row.style.cssText='display:flex;gap:8px;justify-content:flex-end';
+ const no=document.createElement('button');no.textContent='Cancel';no.style.cssText='padding:10px 16px;border-radius:10px;border:1px solid #ccc;background:#f4f4f4';
+ const ok=document.createElement('button');ok.textContent='Delete permanently';ok.style.cssText='padding:10px 16px;border-radius:10px;border:0;background:#b00020;color:#fff;font-weight:600';
+ row.appendChild(no);row.appendChild(ok);c.appendChild(row);box.appendChild(c);document.body.appendChild(box);setTimeout(()=>i1.focus(),50);
+ const done=v=>{box.remove();resolve(v)};
+ no.addEventListener('click',()=>done(null));
+ ok.addEventListener('click',async()=>{
+  if(i1.value.trim().toLowerCase()!==String(expected).trim().toLowerCase()){er.textContent='The name does not match.';return}
+  if(live){ok.disabled=true;er.textContent='Checking your password\u2026';
+   try{const u=await sb.auth.getUser();const r=await sb.auth.signInWithPassword({email:u.data.user.email,password:i2.value});if(r.error){er.textContent='Wrong password.';ok.disabled=false;return}}
+   catch(e){er.textContent='Could not check the password. Try again.';ok.disabled=false;return}}
+  done(i1.value.trim())});
+});
+
+// Remember the student on this phone so next time they only type the code.
+const SVK='rr_student';
+const loadStu=()=>{try{const v=JSON.parse(localStorage.getItem(SVK)||'null');return v&&v.sel&&v.sid?v:null}catch(e){return null}};
+const saveStu=v=>{try{localStorage.setItem(SVK,JSON.stringify(v))}catch(e){}};
+const clearStu=()=>{try{localStorage.removeItem(SVK)}catch(e){}};
+// Safety: a course rep or admin who leaves the page open is signed out after 20 minutes of no use.
+let idleAt=Date.now();['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,()=>{idleAt=Date.now()},{passive:true}));
+setInterval(()=>{if((scr==='repHome'||scr==='admin')&&Date.now()-idleAt>20*60*1000){me=null;st={};if(live)sb.auth.signOut();go('welcome')}},30000);
 const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const needAcc=p=>{if(!p||!(p.acc<=ACCMAX))throw Error('Your device can only find your location roughly'+(p&&p.acc?' (about '+Math.round(p.acc)+' m off)':'')+'. Use a phone with GPS, turn on precise location, and try again.')};
 const dcode=(s,k)=>String(100000+Math.abs([...s+':'+k].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7))%900000);
-const prof=async id=>{const r=await sb.from('profiles').select('*').eq('id',id).maybeSingle();if(r.error)throw Error(r.error.message);if(!r.data){await sb.auth.signOut();throw Error('Signed in, but this account has no profile yet. Admin: run the admin profile SQL (fix-admin.sql) in Supabase. Students: ask your course rep.')}const p=r.data;return{id:p.id,name:p.full_name,role:p.role,cls:p.class_key,sid:p.student_id}};
+const prof=async id=>{const r=await sb.from('profiles').select('*').eq('id',id).maybeSingle();if(r.error)throw Error(r.error.message);if(!r.data){await sb.auth.signOut();throw Error('Signed in, but this account has no profile yet. Admin: run the admin profile SQL (fix-admin.sql) in Supabase. Students: ask your course rep.')}const p=r.data;return{id:p.id,name:p.full_name,role:p.role,cls:p.class_key,sem:p.semester||1,sid:p.student_id}};
 
 const api={
  async lookup(cls,sid){
@@ -254,7 +288,7 @@ const api={
   const r=await sb.rpc('class_courses');if(r.error)throw r.error;return r.data.map(c=>({id:c.id,name:c.name,open:c.is_open}))},
  async addCourses(names){
   if(!live){names.forEach(n=>{if(!D.courses.find(c=>c.cls===me.cls&&c.name===n))D.courses.push({id:'c'+Date.now()+Math.random(),cls:me.cls,name:n})});return}
-  const r=await sb.from('courses').upsert(names.map(n=>({class_key:me.cls,name:n})),{onConflict:'class_key,name',ignoreDuplicates:true});if(r.error)throw Error(r.error.message)},
+  const r=await sb.from('courses').upsert(names.map(n=>({class_key:me.cls,semester:me.sem||1,name:n})),{onConflict:'class_key,semester,name',ignoreDuplicates:true});if(r.error)throw Error(r.error.message)},
  async rosterSample(){
   if(!live)return D.roster.filter(r=>r.cls===me.cls).slice(0,3).map(r=>({student_id:r.sid,full_name:r.name}));
   const r=await sb.from('roster').select('student_id,full_name').eq('class_key',me.cls).order('student_id').limit(3);return r.data||[]},
@@ -288,7 +322,7 @@ const api={
   needAcc(pos);
   if(!live){const r=D.roster.find(r=>r.cls===cls&&alnum(r.sid)===alnum(sid));if(!r)throw Error('ID not found');
    const s=D.sess.find(s=>s.cls===cls&&s.closes>Date.now()&&dcode(s.secret,0)===code);if(!s)throw Error('Wrong or expired code');
-   const dd=dist(pos,s);if(dd>=150)throw Error('You are about '+Math.round(dd)+' m from the course rep. You should fall within the course rep radar, which is not more than 150 meters away from the course rep.');
+   const dd=dist(pos,s);if(dd>=100)throw Error('You are about '+Math.round(dd)+' m from the course rep. You should fall within the course rep radar, which is not more than 100 meters away from the course rep.');
    const out={name:r.name,course:D.courses.find(c=>c.id===s.course).name,week:s.week};
    if(D.att.find(a=>a.s===s.id&&a.sid===r.sid))return out;
    if(D.att.find(a=>a.s===s.id&&a.dev===dev()))throw Error('This phone has already been used to mark attendance for another student.');
@@ -306,9 +340,15 @@ const api={
  async clear(cid){
   if(!live){if(!D.exp[cid])throw Error('Download the Excel register first');D.sess=D.sess.filter(s=>s.course!==cid);return}
   const r=await sb.rpc('clear_course',{p_course:cid});if(r.error)throw Error(r.error.message)},
- async delCourse(cid){
+ async setClass(level,sem){
+  if(!live){me.cls=me.cls.split('|').slice(0,3).concat(String(level)).join('|');me.sem=+sem;return}
+  const r=await sb.rpc('rep_set_class',{p_level:+level,p_semester:+sem});if(r.error)throw Error(r.error.message)},
+ async adminSetClass(id,level,sem){
+  if(!live){const u=D.users.find(u=>u.id===id);if(u){u.cls=u.cls.split('|').slice(0,3).concat(String(level)).join('|');u.sem=+sem}return}
+  const r=await sb.rpc('admin_set_rep_class',{p_rep:id,p_level:+level,p_semester:+sem});if(r.error)throw Error(r.error.message)},
+ async delCourse(cid,confirmName){
   if(!live){D.courses=D.courses.filter(c=>c.id!==cid);D.sess=D.sess.filter(s=>s.course!==cid);return}
-  const r=await sb.rpc('delete_course',{p_course:cid});if(r.error)throw Error(r.error.message)},
+  const r=await sb.rpc('delete_course',{p_course:cid,p_confirm:confirmName||''});if(r.error)throw Error(r.error.message)},
  async createRep(name,email,pw,cls){
   if(!live){if(D.users.find(u=>u.email===email))throw Error('That email is already used');D.users.push({id:'r'+Date.now(),email,pw,role:'rep',name,cls});return}
   const token=b64(rnd(24)).replace(/[+/=]/g,'x');
@@ -322,8 +362,8 @@ const api={
   if(!live){const u=D.users.find(u=>u.id===me.id);if(u)u.pw=pw;return}
   const r=await sb.auth.updateUser({password:pw});if(r.error)throw Error(r.error.message)},
  async listReps(){
-  if(!live)return D.users.filter(u=>u.role==='rep').map(u=>({id:u.id,name:u.name,email:u.email,cls:u.cls}));
-  const r=await sb.rpc('admin_list_reps');if(r.error)throw Error(r.error.message);return r.data.map(x=>({id:x.id,name:x.full_name,email:x.email,cls:x.class_key}))},
+  if(!live)return D.users.filter(u=>u.role==='rep').map(u=>({id:u.id,name:u.name,email:u.email,cls:u.cls,sem:u.sem||1}));
+  const r=await sb.rpc('admin_list_reps');if(r.error)throw Error(r.error.message);const sm=await sb.rpc('admin_rep_semesters'),smap={};(sm.data||[]).forEach(x=>smap[x.id]=x.semester);return r.data.map(x=>({id:x.id,name:x.full_name,email:x.email,cls:x.class_key,sem:smap[x.id]||1}))},
  async delRep(id){
   if(!live){D.users=D.users.filter(u=>u.id!==id);return}
   const r=await sb.rpc('admin_delete_rep',{p_user:id});if(r.error)throw Error(r.error.message)},
@@ -375,9 +415,13 @@ async function render(){
  <div><label>Batch (year)</label><select id="batch">${opt(BATCH,sel.batch)}</select></div><div><label>Level</label><select id="level">${opt(LV,sel.level)}</select></div></div>
  <label>Student ID</label><input id="sid" autocomplete="off" autocapitalize="characters" value="${esc(st.sid||'')}">
  ${locBox()}<button data-a="find">Continue</button>${back('Back','welcome')}${msg}</div>`;return}
- if(scr==='code'){a.innerHTML=`<div class="card"><h2>Hello, ${esc(st.name)} 👋</h2><div>${tags(st.cls)}</div><p class="s" style="margin-top:10px">Is this you? Type the 4-digit code your course rep is showing. You must be in the class, and the code works for only 5 minutes.</p>
+ if(scr==='code'){a.innerHTML=`<div class="card"><h2>Hello, ${esc(st.name)} 👋</h2>
+ <p class="s">Type the 4-digit code from your course rep.</p>
  <input id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" placeholder="····" style="font-size:30px;text-align:center;letter-spacing:8px">
- ${locBox()}<p class="s" style="text-align:center;margin:8px 0">As soon as you are inside the course rep’s radar (not more than 150 meters from the course rep), type the code and you are marked straight away.</p><p class="s" id="plink" style="text-align:center;margin:4px 0;font-size:.8rem">${esc(pingStat)||'Radar link: starting\u2026'}</p><button data-a="mark">Mark my attendance</button>${back('Not you?','class')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
+ ${locBox()}<button data-a="mark">Mark my attendance</button>
+ <p class="s" id="plink" style="text-align:center;margin:8px 0 2px;font-size:.78rem">${esc(pingStat)||'Radar link: starting\u2026'}</p>
+ <p class="s" style="text-align:center;font-size:.78rem">You must be within 100 meters of the course rep.</p>
+ ${back('Not you?','notyou')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
  if(scr==='done'){const x=st.done||{};a.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:56px">✅</div><h2>You are marked present</h2><p class="s">${esc(x.name)}<br>${esc(x.course)} · Week ${esc(x.week)}</p><button data-a="out">Done</button></div>`;return}
  if(scr==='rep'){a.innerHTML=`<div class="card"><h2>Course rep sign in</h2><label>Email</label><input id="em" type="email"><label>Password</label><input id="pw" type="password">
  <button data-a="repin">Sign in</button>${live?'':'<p class="s">Demo: rep@demo.com / rep123</p>'}${back('Back','welcome')}${msg}</div>`;return}
@@ -385,29 +429,31 @@ async function render(){
  <button data-a="admin">Sign in</button>${live?'':'<p class="s">Demo: admin@demo.com / admin123</p>'}${back('Back','welcome')}${msg}</div>`;return}
  if(scr==='repHome'){const cs=await api.courses(),n=await api.rosterCount(),smp=n?await api.rosterSample():[];let h='';
   for(const c of cs){const s=await api.active(c.id);h+=`<div class="card" style="background:var(--bg)"><b>${esc(c.name)}</b>`;
-   const dl=`<button class="sm g" data-a="xls" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Download Excel</button><button class="sm g" data-a="clr" data-id="${esc(c.id)}">Clear semester data</button><button class="sm g" data-a="delc" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Delete course</button>`;
+   const dl=`<button class="sm g" data-a="xls" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Download Excel</button><button class="sm g" data-a="clr" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Clear semester data</button><button class="sm g" data-a="delc" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Delete course</button>`;
    if(s){const rows=await api.list(s);h+=`<div class="code" data-live="${esc(c.id)}" data-sid="${esc(s.id)}" data-wk="${esc(s.week)}" data-exp="0">······</div><p class="s" style="text-align:center"></p><p class="s" style="text-align:center">Week ${esc(s.week)}: this code is shown once and works for 5 minutes. ${rows.length} marked so far.</p><div class="tw"><table>${rows.slice(-8).reverse().map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.sid)}</td><td>${hhmm(r.t)}</td></tr>`).join('')}</table></div><button class="sm" data-a="repHome">Refresh</button>${dl}<button class="sm g" data-a="close" data-id="${esc(c.id)}">Close</button>`}
    else h+=`<br><button class="sm" data-a="open" data-id="${esc(c.id)}">Accept &amp; open</button>${dl}`;h+='</div>'}
   const upl=`<textarea id="rt" rows="5" placeholder="S001, Ama Mensah&#10;S002, Kojo Boateng"></textarea><input id="rf" type="file" accept=".xlsx,.xls,.csv,.txt" style="margin-top:8px"><button data-a="rsave">Save class list</button>`;
-  a.innerHTML=`${msg}<div class="card wide"><h2>Class</h2><div>${tags(me.cls)}</div>${locBox()}</div>
+  a.innerHTML=`${msg}<div class="card wide"><h2>Class</h2><div>${tags(me.cls)}<span class="tag">Semester ${esc(me.sem||1)}</span></div>${locBox()}</div>
+  <div class="card wide"><h2>Level &amp; semester</h2><p class="s">Moving to a new level or semester? Change it here. Your courses are kept separately for each semester, and a new level has its own class list.</p><div class="row"><div><label>Level</label><select id="mylv">${opt(LV,me.cls.split('|')[3])}</select></div><div><label>Semester</label><select id="mysm">${opt([1,2],me.sem||1)}</select></div></div><button data-a="setcls">Save level &amp; semester</button></div>
   <div class="card wide"><h2>📡 Radar</h2><p class="s" id="radarInfo"></p><canvas id="radar" width="320" height="320" style="display:block;margin:6px auto;max-width:100%;border-radius:50%"></canvas><div id="radarList" class="s"></div></div>
-  <div class="card"><h2>Add courses</h2><p class="s">Add the courses your class is doing this semester. One per line, or separated by commas.</p><textarea id="cn" rows="3" placeholder="Basic Nursing&#10;Medicine"></textarea><button data-a="addc">Add courses</button></div>
+  <div class="card"><h2>Add courses</h2><p class="s">Add the courses your class is doing in <b>semester ${esc(me.sem||1)}</b>. One per line, or separated by commas.</p><textarea id="cn" rows="3" placeholder="Basic Nursing&#10;Medicine"></textarea><button data-a="addc">Add courses</button></div>
   <div class="card"><h2>Class list</h2>${n&&!editRt?`<p class="s">✓ ${n} students saved. This one list is used for every course, so you never upload it again.</p><div class="tw"><table>${smp.map(r=>`<tr><td>${esc(r.student_id)}</td><td>${esc(r.full_name)}</td></tr>`).join('')}</table></div><p class="s">This is how the first students were read. Their ID must match what they type.</p><label>Check a student ID</label><input id="tid" autocomplete="off" autocapitalize="characters"><button class="sm" data-a="chkid">Check</button><button class="g" data-a="editrt">Update class list</button>`:`<p class="s">Upload an Excel (.xlsx) or CSV file with a Student ID column and a Name column, and it saves straight away. Or paste lines below, one per line: StudentID, Full name. You only do this once: it is used for every course.${n?' <b>A new file REPLACES the current list; it is not added on.</b>':''}</p>${upl}${n?back('Cancel','editrt'):''}`}</div>
-  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, ONE code appears and works for 5 minutes. As soon as a student shows green on your radar (inside 150 m), they can type the code and are marked straight away. Open it inside the classroom and allow location when asked. The radar above shows who is in range. After 5 minutes the code clears, and you must open again to get a new one.</p></div>`:''}${h}${back('Sign out','out')}`}
+  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, ONE code appears and works for 5 minutes. As soon as a student shows green on your radar (inside 100 m), they can type the code and are marked straight away. Open it inside the classroom and allow location when asked. The radar above shows who is in range. After 5 minutes the code clears, and you must open again to get a new one.</p></div>`:''}${h}${back('Sign out','out')}`}
  if(scr==='admin'){const x=await api.stats(),reps=await api.listReps();a.innerHTML=`${msg}<div class="card"><h2>Create a course rep account</h2><p class="s">The rep signs in with this email and password using "I am a course rep".</p>
   <label>Full name</label><input id="rn" autocomplete="off"><label>Email</label><input id="re" type="email" autocomplete="off"><label>Password (8+ characters)</label><input id="rp" type="password" autocomplete="new-password">
   <label>Rep's class</label><div class="row"><div><select id="ap">${opt(PROG,sel.program)}</select></div><div><select id="ai">${opt(INTK,sel.intake)}</select></div><div><select id="ab">${opt(BATCH,sel.batch)}</select></div><div><select id="al">${opt(LV,sel.level)}</select></div></div>
   <button data-a="mkrep">Create rep account</button></div>
-  <div class="card"><h2>Course reps (${reps.length})</h2>${reps.map(r=>`<div style="padding:12px 0;border-bottom:1px solid var(--bd)"><b>${esc(r.name)}</b><div class="hint">${esc(r.email)}</div><div>${tags(r.cls)}</div><button class="sm g" data-a="delrep" data-id="${esc(r.id)}" data-n="${esc(r.name)}">Remove</button></div>`).join('')||'<p class="s">No course reps yet.</p>'}</div>
+  <div class="card"><h2>Course reps (${reps.length})</h2>${reps.map(r=>`<div style="padding:12px 0;border-bottom:1px solid var(--bd)"><b>${esc(r.name)}</b><div class="hint">${esc(r.email)}</div><div>${tags(r.cls)}<span class="tag">Semester ${esc(r.sem||1)}</span></div><div class="row" style="margin-top:6px"><div><select id="lv_${esc(r.id)}">${opt(LV,r.cls.split('|')[3])}</select></div><div><select id="sm_${esc(r.id)}">${opt([1,2],r.sem||1)}</select></div></div><button class="sm" data-a="adminset" data-id="${esc(r.id)}">Save level &amp; semester</button><button class="sm g" data-a="delrep" data-id="${esc(r.id)}" data-n="${esc(r.name)}">Remove</button></div>`).join('')||'<p class="s">No course reps yet.</p>'}</div>
   <div class="card"><h2>Change admin password</h2><p class="s">Only you should know this password. Use a long one nobody can guess.</p><label>New password (8+ characters)</label><input id="np" type="password" autocomplete="new-password"><label>Confirm new password</label><input id="np2" type="password" autocomplete="new-password"><button data-a="chpw">Change password</button></div>
   <div class="card"><h2>Super admin</h2><p class="s">Database: ${esc(x.mb)} MB of 500 MB. Attendance records: ${esc(x.rows)}.</p><button data-a="wipe">Clear ALL attendance data</button></div>
   ${back('Sign out','out')}`}
 }
 
 const act={
- welcome:()=>go('welcome'),start:()=>go('class'),rep:()=>go('rep'),class:()=>go('class'),repHome:()=>render(),
+ welcome:()=>go('welcome'),async start(){const v=loadStu();if(v){try{sel=v.sel;const r=await api.lookup(ck(sel),v.sid);if(r){st={sid:v.sid,cls:ck(sel),name:r.name};return go('code')}}catch(e){}}go('class')},
+ notyou:()=>{clearStu();go('class')},rep:()=>go('rep'),class:()=>go('class'),repHome:()=>render(),
  async find(){sel={program:$('#program').value,intake:$('#intake').value,batch:$('#batch').value,level:$('#level').value};const sid=normId($('#sid').value);st.sid=sid;if(!sid)throw Error('Enter your student ID');
-  const r=await api.lookup(ck(sel),sid);if(!r)throw Error('ID not found in this class. Check your ID, and make sure Program, Intake, Batch and Level match your course rep’s class.');st={sid,cls:ck(sel),name:r.name};go('code')},
+  const r=await api.lookup(ck(sel),sid);if(!r)throw Error('ID not found in this class. Check your ID, and make sure Program, Intake, Batch and Level match your course rep’s class.');st={sid,cls:ck(sel),name:r.name};saveStu({sel,sid});go('code')},
  async repin(){const u=await api.signIn($('#em').value.trim(),$('#pw').value,true);if(u.role!=='rep'){if(live)await sb.auth.signOut();throw Error('Not a course rep account')}me=u;editRt=false;go('repHome')},
  async admin(){const u=await api.signIn($('#em').value.trim(),$('#pw').value,true);if(u.role!=='admin'){if(live)await sb.auth.signOut();throw Error('Not an admin account')}me=u;go('admin')},
  async mkrep(){const n=$('#rn').value.trim(),e=$('#re').value.trim().toLowerCase(),p=$('#rp').value;if(!n||n.length>100)throw Error('Enter the rep full name');if(!/^\S+@\S+\.\S+$/.test(e))throw Error('Enter a valid email');if(p.length<8)throw Error('Password needs 8+ characters');
@@ -427,7 +473,7 @@ const act={
  async addc(){const names=[...new Set($('#cn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];if(!names.length)throw Error('Enter at least one course name');if(names.some(n=>n.length>80))throw Error('Course names must be 80 characters or less');if(names.length>20)throw Error('Add 20 courses at most at a time');
   await api.addCourses(names);note(names.length+(names.length>1?' courses added':' course added'),'ok');render()},
  async open(b){curWeek=+$('#wk').value;b.textContent='Getting your location…';const pos=await posNow();await api.open(b.dataset.id,curWeek,pos);msg='';render()},
- async clr(b){if(!confirm('Delete all attendance records for this course? Keep your downloaded Excel file safe.'))return;await api.clear(b.dataset.id);note('Course data cleared','ok');render()},
+ async clr(b){const nm=b.dataset.n||'';const typed=await secureConfirm('Clear all attendance for “'+nm+'”?',nm);if(typed===null)return;await api.clear(b.dataset.id);note('Course data cleared','ok');render()},
  async wipe(){if(prompt('Type CLEAR to delete ALL attendance records for every class')!=='CLEAR')return;await api.wipe();note('All attendance data cleared','ok');render()},
  async close(b){await api.close(b.dataset.id);render()},
  async xls(b){const sh=await api.sheet(b.dataset.id);
@@ -440,7 +486,9 @@ const act={
    xb=new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array',compression:true})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}catch(e){xb=null}}
   offerFiles(fname,xb,new Blob([csv],{type:'text/csv;charset=utf-8'}));
   await api.exported(b.dataset.id);note(xb?'Register ready. Use the green button in the box to save it.':'Excel library did not load, so use the CSV button (it opens in Excel).','ok');render()},
- async delc(b){if(!confirm('DELETE the course "'+(b.dataset.n||'')+'" and ALL its attendance records?\n\nThis cannot be undone. Download the Excel register first if you need the records.'))return;await api.delCourse(b.dataset.id);note('Course deleted','ok');render()},
+ async delc(b){const nm=b.dataset.n||'';const typed=await secureConfirm('Delete the course “'+nm+'”?',nm);if(typed===null)return;await api.delCourse(b.dataset.id,typed);note('Course deleted permanently','ok');render()},
+ async setcls(){await api.setClass($('#mylv').value,$('#mysm').value);me=live?await prof(me.id):me;note('Level and semester saved','ok');render()},
+ async adminset(b){await api.adminSetClass(b.dataset.id,$('#lv_'+b.dataset.id).value,$('#sm_'+b.dataset.id).value);note('Level and semester saved','ok');render()},
 };
 $('#app').addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;try{await act[b.dataset.a](b)}catch(x){note(x.message,'er');render()}});
 $('#app').addEventListener('input',async e=>{if(e.target.id==='sid'){st.sid=e.target.value;return}if(e.target.id!=='code')return;const v=e.target.value.replace(/\D/g,'');e.target.value=v;if(v.length===4){try{await act.mark()}catch(x){note(x.message,'er');render()}}});
