@@ -380,9 +380,9 @@ const qrTick=()=>document.querySelectorAll('[data-qr]').forEach(async el=>{
  finally{el.dataset.busy=''}});
 setInterval(qrTick,1000);
 const qrBegin=(tok,sid)=>{qrTok=tok;qrSid=(sid||'').slice(0,40)||savedQrSid()||qrSid;qrInfo=null;qrAuto=0;st={};go('qr');
- api.qrResolve(tok).then(r=>{qrInfo=r;if(r&&r.ok){st={cls:r.class,sid:qrSid}}render();setTimeout(()=>{if(qrInfo&&qrInfo.ok&&qrSid&&!qrAuto&&permState==='granted'&&scr==='qr'){qrAuto=1;__busy(1);act.qrmark().catch(x=>{note(x.message,'er');render()}).finally(()=>__busy(-1))}},900)})};
+ api.qrResolve(tok).then(r=>{qrInfo=r;if(r&&r.ok){st={cls:r.class,sid:qrSid}}render();if(qrInfo&&qrInfo.ok&&qrSid&&!qrAuto&&scr==='qr'){qrAuto=1;__busy(1);act.qrmark().catch(x=>{note(x.message,'er');render()}).finally(()=>__busy(-1))}})};
 const qrDo=async()=>{if(st.busy)return;const sid=((($('#qsid')||{}).value)||qrSid||'').trim();if(!sid)throw Error('Enter your student ID');qrSid=sid;try{localStorage.setItem('rr_qrsid',sid)}catch(e){}
- st.cls=qrInfo&&qrInfo.class;st.sid=sid;st.busy=1;try{const pos=await posNow();st.done=await api.markQr(qrTok,sid,pos);go('done')}finally{st.busy=0}};
+ st.cls=qrInfo&&qrInfo.class;st.sid=sid;st.busy=1;render();try{const pos=await posNow();st.done=await api.markQr(qrTok,sid,pos);go('done')}finally{st.busy=0}};
 addEventListener('message',e=>{
  if(window.parent===window||e.source!==window.parent)return;const d=e.data||{};
  if(d.type==='namsa-portal'&&typeof d.url==='string'&&/^https:\/\//i.test(d.url)){try{portalUrl=new URL(d.url).href.replace(/\/+$/,'');portalCid=String(d.cid==null?'':d.cid).slice(0,80);localStorage.setItem('rr_portal',portalUrl);localStorage.setItem('rr_pcid',portalCid)}catch(x){}}
@@ -551,7 +551,7 @@ async function render(){
  ${back('Not you?','notyou')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
  if(scr==='qr'){const inf=qrInfo;
  a.innerHTML=`<div class="card"><h2>Attendance scan</h2>
- <p class="s">${inf?(inf.ok?esc(inf.course)+' \u00b7 Week '+esc(inf.week):esc(inf.msg||'This QR code cannot be used.')):'Checking the QR code\u2026'}</p>
+ <p class="s">${inf?(inf.ok?esc(inf.course)+' \u00b7 Week '+esc(inf.week):esc(inf.msg||'This QR code cannot be used.')):'Checking the QR code\u2026'}</p>${st.busy?'<p style="text-align:center;margin:10px 0"><b>Marking your attendance\u2026 allow location if your phone asks.</b></p>':''}
  ${inf&&inf.ok?`<label>Your student ID</label><input id="qsid" autocomplete="off" value="${esc(qrSid)}">
  ${locBox()}<button data-a="qrmark">Mark my attendance</button>
  <p class="s" id="plink" style="text-align:center;margin:8px 0 2px;font-size:.78rem">${esc(pingStat)||'Radar link: starting\u2026'}</p>
