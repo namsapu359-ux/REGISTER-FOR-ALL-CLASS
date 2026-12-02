@@ -139,7 +139,7 @@ const mkcode=()=>String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900
 const framed=()=>{try{return window.self!==window.top}catch(e){return true}};
 const needHttps=(proto,host)=>proto==='http:'&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(host);
 if(needHttps(location.protocol,location.hostname))location.replace('https://'+location.host+location.pathname+location.search+location.hash);
-const ACCMAX=100;let RAD=50,qrTok='',qrSid='',qrInfo=null,qrAuto=0;
+const ACCMAX=100;let RAD=50,qrTok='',qrSid='',qrInfo=null,qrAuto=0,gate=null;
 const showEmb=()=>{const e=$('#emb');if(!e||!e.hidden)return;e.hidden=false;e.textContent='This page is inside another page. If location stays blocked, the owner of the main site must add allow="geolocation" to the frame that shows it, or you can ';const a=document.createElement('a');a.href=location.href;a.target='_blank';a.rel='noopener';a.textContent='open it in its own tab';e.appendChild(a);e.append('.')};
 const locErr=e=>{const m=String(e&&e.message||''),c=e&&e.code;
  if(!window.isSecureContext||/secure origin/i.test(m))return 'This page is not on a secure (https) link, so the browser refuses to share your location. Open the https address of the site.';
@@ -364,30 +364,45 @@ const QR=(()=>{
 // Course rep: a QR code that changes every 20 minutes. Student: scan, sign in on the main site, then it is marked here.
 let portalUrl='',portalCid='';try{portalUrl=localStorage.getItem('rr_portal')||'';portalCid=localStorage.getItem('rr_pcid')||''}catch(e){}
 const savedQrSid=()=>{try{return localStorage.getItem('rr_qrsid')||''}catch(e){return ''}};
+let portalSynced=0;
+const qrUrl=tok=>location.origin+location.pathname.replace(/index\.html$/,'')+'?att='+encodeURIComponent(tok);
 const qrTick=()=>document.querySelectorAll('[data-qr]').forEach(async el=>{
  if(el.dataset.busy)return;
  const msgEl=el.querySelector('.qrmsg'),img=el.querySelector('.qrimg');
- if(!portalUrl||!portalCid){img.style.display='none';msgEl.textContent='To show the QR code, open this committee once from the main NAMSA website (Visit to report issue), then sign in as course rep here. The 4-digit code above still works.';return}
  const left=+el.dataset.next-Date.now();
- if(left>0){const cd=el.querySelector('.qrcd');if(cd){const s=Math.ceil(left/1e3);cd.textContent='New QR code in '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};return}
+ if(left>0){const cd=el.querySelector('.qrcd');if(cd){const s=Math.ceil(left/1e3);cd.textContent='New QR code in '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}return}
  el.dataset.busy=1;
- try{const q=await api.qrToken(el.dataset.qr);RAD=q.radius||RAD;
-  const url=portalUrl.replace(/\/+$/,'')+'/?att='+encodeURIComponent(q.token)+'&c='+encodeURIComponent(portalCid);
-  img.style.display='block';img.innerHTML=QR.svg(url,{ec:'M'});const sv=img.firstChild;if(sv)sv.style.cssText='width:100%;height:auto;display:block';
-  msgEl.innerHTML='Students scan this to mark attendance \u00b7 range '+esc(q.radius)+' m<br><b class="qrcd"></b>';
+ try{
+  if(portalUrl&&portalCid&&!portalSynced){portalSynced=1;try{await api.setPortal(portalUrl,portalCid)}catch(e){portalSynced=0}}
+  const q=await api.qrToken(el.dataset.qr);RAD=q.radius||RAD;
+  img.style.display='block';img.innerHTML=QR.svg(qrUrl(q.token),{ec:'L'});const sv=img.firstChild;if(sv)sv.style.cssText='width:100%;height:auto;display:block';
+  msgEl.innerHTML='Students scan this to mark attendance \u00b7 range '+esc(q.radius)+' m<br><b class="qrcd"></b>'+((q.portal_ok||(portalUrl&&portalCid))?'':'<br><b style="color:#b26a00">Open this committee once from the main NAMSA website so scanned students can be sent there.</b>');
   el.dataset.next=Date.now()+q.secs*1000+300}
  catch(e){msgEl.textContent='QR code unavailable: '+(e.message||e);el.dataset.next=Date.now()+5000}
  finally{el.dataset.busy=''}});
 setInterval(qrTick,1000);
 const qrBegin=(tok,sid)=>{qrTok=tok;qrSid=(sid||'').slice(0,40)||savedQrSid()||qrSid;qrInfo=null;qrAuto=0;st={};go('qr');
  api.qrResolve(tok).then(r=>{qrInfo=r;if(r&&r.ok){st={cls:r.class,sid:qrSid}}render();if(qrInfo&&qrInfo.ok&&qrSid&&!qrAuto&&scr==='qr'){qrAuto=1;__busy(1);act.qrmark().catch(x=>{note(x.message,'er');render()}).finally(()=>__busy(-1))}})};
+
+// ===== Geofence gate: runs the moment a student scans the QR (page opened on its own, not inside the main site) =====
+const gateRun=async tok=>{
+ qrTok=tok;gate={s:'check'};render();__busy(1);
+ try{
+  const pos=await getPos();lastPos=pos;
+  const r=await api.qrGate(tok,pos);
+  if(r&&r.ok){gate={s:'go'};render();
+   const u=String(r.portal).replace(/\/+$/,'')+'/?att='+encodeURIComponent(tok)+'&c='+encodeURIComponent(r.cid);
+   setTimeout(()=>location.replace(u),700)}
+  else gate={s:'locked',msg:(r&&r.msg)||'You cannot continue.'}
+ }catch(e){gate={s:'locked',msg:e.message||String(e)}}
+ __busy(-1);render()};
 const qrDo=async()=>{if(st.busy)return;const sid=((($('#qsid')||{}).value)||qrSid||'').trim();if(!sid)throw Error('Enter your student ID');qrSid=sid;try{localStorage.setItem('rr_qrsid',sid)}catch(e){}
  st.cls=qrInfo&&qrInfo.class;st.sid=sid;st.busy=1;render();try{const pos=await posNow();st.done=await api.markQr(qrTok,sid,pos);go('done')}finally{st.busy=0}};
 addEventListener('message',e=>{
  if(window.parent===window||e.source!==window.parent)return;const d=e.data||{};
  if(d.type==='namsa-portal'&&typeof d.url==='string'&&/^https:\/\//i.test(d.url)){try{portalUrl=new URL(d.url).href.replace(/\/+$/,'');portalCid=String(d.cid==null?'':d.cid).slice(0,80);localStorage.setItem('rr_portal',portalUrl);localStorage.setItem('rr_pcid',portalCid)}catch(x){}}
  if(d.type==='namsa-attend'&&typeof d.token==='string'&&d.token.length<80){try{e.source.postMessage({type:'namsa-attend-ack'},e.origin)}catch(x){}if(d.token!==qrTok||scr!=='qr')qrBegin(d.token,String(d.sid||''))}});
-{const p0=new URLSearchParams(location.search).get('att');if(p0&&p0.length<80){try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}qrTok=p0;scr='qr';setTimeout(()=>qrBegin(p0,''),0)}}
+{const p0=new URLSearchParams(location.search).get('att');if(p0&&p0.length<80){try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}qrTok=p0;if(window.parent===window){scr='gate';setTimeout(()=>gateRun(p0),0)}else{scr='qr';setTimeout(()=>qrBegin(p0,''),0)}}}
 const dslot=()=>Math.floor(Date.now()/3e4);
 const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const needAcc=p=>{if(!p||!(p.acc<=ACCMAX))throw Error('Your device can only find your location roughly'+(p&&p.acc?' (about '+Math.round(p.acc)+' m off)':'')+'. Use a phone with GPS, turn on precise location, and try again.')};
@@ -464,6 +479,12 @@ const api={
  async adminSetClass(id,level,sem){
   if(!live){const u=D.users.find(u=>u.id===id);if(u){u.cls=u.cls.split('|').slice(0,3).concat(String(level)).join('|');u.sem=+sem}return}
   const r=await sb.rpc('admin_set_rep_class',{p_rep:id,p_level:+level,p_semester:+sem});if(r.error)throw Error(r.error.message)},
+ async qrGate(tok,pos){
+  if(!live)return{ok:false,msg:'QR attendance needs the live database.'};
+  const r=await sb.rpc('qr_gate',{p_token:tok,p_lat:pos.lat,p_lng:pos.lng,p_acc:pos.acc});
+  if(r.error)return{ok:false,msg:r.error.message};return r.data},
+ async setPortal(url,cid){
+  if(!live)return;const r=await sb.rpc('set_portal',{p_url:url,p_cid:cid});if(r.error)throw Error(r.error.message)},
  async qrToken(cid){
   if(!live)return{token:'demo.'+Date.now(),secs:60,radius:RAD};
   const r=await sb.rpc('qr_token',{p_course:cid});if(r.error)throw Error(r.error.message);return r.data},
@@ -550,6 +571,10 @@ async function render(){
  <p class="s" id="plink" style="text-align:center;margin:8px 0 2px;font-size:.78rem">${esc(pingStat)||'Radar link: starting\u2026'}</p>
  <p class="s" style="text-align:center;font-size:.78rem">You must be inside the range your course rep set.</p>
  ${back('Not you?','notyou')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
+ if(scr==='gate'){const g=gate||{s:'check'};
+ a.innerHTML=`<div class="card" style="text-align:center"><h2>${g.s==='locked'?'\u{1F512} Locked out':g.s==='go'?'\u2705 You are in the attendance area':'Checking your location\u2026'}</h2>
+ <p class="s">${g.s==='locked'?esc(g.msg):g.s==='go'?'Taking you to the main NAMSA site to sign in\u2026':'Allow location if your phone asks. Only people at the class can continue.'}</p>
+ ${g.s==='locked'?`${locBox()}<button data-a="gateretry">Check my location again</button>`:''}</div>`;return}
  if(scr==='qr'){const inf=qrInfo;
  a.innerHTML=`<div class="card"><h2>Attendance scan</h2>
  <p class="s">${inf?(inf.ok?esc(inf.course)+' \u00b7 Week '+esc(inf.week):esc(inf.msg||'This QR code cannot be used.')):'Checking the QR code\u2026'}</p>${st.busy?'<p style="text-align:center;margin:10px 0"><b>Marking your attendance\u2026 allow location if your phone asks.</b></p>':''}
@@ -574,7 +599,7 @@ async function render(){
   <div class="card wide"><h2>📡 Radar</h2><p class="s" id="radarInfo"></p><canvas id="radar" width="320" height="320" style="display:block;margin:6px auto;max-width:100%;border-radius:50%"></canvas><div id="radarList" class="s"></div></div>
   <div class="card"><h2>Add courses</h2><p class="s">Add the courses your class is doing in <b>semester ${esc(me.sem||1)}</b>. One per line, or separated by commas.</p><textarea id="cn" rows="3" placeholder="Basic Nursing&#10;Medicine"></textarea><button data-a="addc">Add courses</button></div>
   <div class="card"><h2>Class list</h2>${n&&!editRt?`<p class="s">✓ ${n} students saved. This one list is used for every course, so you never upload it again.</p><div class="tw"><table>${smp.map(r=>`<tr><td>${esc(r.student_id)}</td><td>${esc(r.full_name)}</td></tr>`).join('')}</table></div><p class="s">This is how the first students were read. Their ID must match what they type.</p><label>Check a student ID</label><input id="tid" autocomplete="off" autocapitalize="characters"><button class="sm" data-a="chkid">Check</button><button class="g" data-a="editrt">Update class list</button>`:`<p class="s">Upload an Excel (.xlsx) or CSV file with a Student ID column and a Name column, and it saves straight away. Or paste lines below, one per line: StudentID, Full name. You only do this once: it is used for every course.${n?' <b>A new file REPLACES the current list; it is not added on.</b>':''}</p>${upl}${n?back('Cancel','editrt'):''}`}</div>
-  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div><div><label>Range (meters)</label><select id="rg">${opt([30,50,100],RAD)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, a 4-digit code appears and changes every 30 seconds. As soon as a student shows green on your radar (inside your range), they can type the code or scan the QR code and are marked straight away. The QR code changes every 20 minutes. Open it inside the classroom and allow location when asked. The radar above shows who is in range. Attendance stays open for 30 minutes; after that you must open it again.</p></div>`:''}${h}${back('Sign out','out')}`}
+  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div><div><label>Range (meters)</label><select id="rg">${opt(Array.from({length:19},(_,i)=>10+i*5),RAD)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, a 4-digit code appears and changes every 30 seconds. As soon as a student shows green on your radar (inside your range), they can type the code or scan the QR code and are marked straight away. The QR code changes every 20 minutes. Open it inside the classroom and allow location when asked. The radar above shows who is in range. Attendance stays open for 30 minutes; after that you must open it again.</p></div>`:''}${h}${back('Sign out','out')}`}
  if(scr==='admin'){const x=await api.stats(),reps=await api.listReps();a.innerHTML=`${msg}<div class="card"><h2>Create a course rep account</h2><p class="s">The rep signs in with this email and password using "I am a course rep".</p>
   <label>Full name</label><input id="rn" autocomplete="off"><label>Email</label><input id="re" type="email" autocomplete="off"><label>Password (8+ characters)</label><input id="rp" type="password" autocomplete="new-password">
   <label>Rep's class</label><div class="row"><div><select id="ap">${opt(PROG,sel.program)}</select></div><div><select id="ai">${opt(INTK,sel.intake)}</select></div><div><select id="ab">${opt(BATCH,sel.batch)}</select></div><div><select id="al">${opt(LV,sel.level)}</select></div></div>
@@ -599,6 +624,7 @@ const act={
  editrt:()=>{editRt=!editRt;msg='';render()},
  out(){me=null;st={};editRt=false;if(live)sb.auth.signOut();go('welcome')},
  async qrmark(){await qrDo()},
+ async gateretry(){gateRun(qrTok)},
  async mark(){if(st.busy)return;const code=$('#code').value.replace(/\D/g,'');if(code.length!==4)throw Error('Enter the 4-digit code');st.busy=1;try{const pos=await posNow();st.done=await api.mark(st.cls,st.sid,code,pos);go('done')}finally{st.busy=0}},
  async rsave(){const rows=parseRoster($('#rt').value),sk=rows.skipped;if(!rows.length)throw Error('No valid students found. '+(sk[0]?sk[0]+'. ':'')+'The file needs a Student ID column and a Name column.');
   const pv=await api.replaceRoster(rows,false),first=!(pv.kept+pv.removed);
