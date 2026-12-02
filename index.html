@@ -152,20 +152,20 @@ const locErr=e=>{const m=String(e&&e.message||''),c=e&&e.code;
  return 'Could not get your location. Tap \u201cAllow location\u201d to try again.'};
 let pingMsg='',lastPos=null,permState='unknown',permAsked=false,locBusy=false;
 // the browser's own geolocation API; if the precise (GPS) try times out or is unavailable, one quick retry with the rough (Wi-Fi) method, which laptops use
-const getPos=()=>new Promise((res,rej)=>{
+const getPos=(target=40,soft=100)=>new Promise((res,rej)=>{
  if(!window.isSecureContext)return rej(Object.assign(Error(locErr({code:0,message:'secure origin'})),{code:0}));
  if(!navigator.geolocation)return rej(Error('This device or browser cannot share its location.'));
  const mk=p=>({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()});
- let best=null,done=false,wid,tm,rough=false;
- const stop=()=>{done=true;try{navigator.geolocation.clearWatch(wid)}catch(e){}clearTimeout(tm)};
+ let best=null,done=false,wid,tm,tm2,rough=false;
+ const stop=()=>{done=true;try{navigator.geolocation.clearWatch(wid)}catch(e){}clearTimeout(tm);clearTimeout(tm2)};
  const fin=()=>{if(done)return;stop();if(best)res(mk(best));else rej(Object.assign(Error(locErr({code:3})),{code:3}))};
  const fail=e=>{if(done)return;stop();if(e&&e.code===1)permState='denied';rej(Object.assign(Error(locErr(e)),{code:e&&e.code}))};
  // GPS watch: keep the MOST ACCURATE reading for up to 20 s, stop early at about 20 m or better
- wid=navigator.geolocation.watchPosition(p=>{if(!best||p.coords.accuracy<best.coords.accuracy)best=p;if(best.coords.accuracy<=20)fin()},
+ wid=navigator.geolocation.watchPosition(p=>{if(!best||p.coords.accuracy<best.coords.accuracy)best=p;if(best.coords.accuracy<=target)fin()},
   e=>{if(done)return;if(e&&e.code===1)return fail(e);
    if(!best&&!rough){rough=true;navigator.geolocation.getCurrentPosition(p=>{if(!best||p.coords.accuracy<best.coords.accuracy)best=p},()=>{},{enableHighAccuracy:false,timeout:10000,maximumAge:60000})}},
   {enableHighAccuracy:true,timeout:20000,maximumAge:0});
- tm=setTimeout(fin,20000)});
+ tm=setTimeout(fin,20000);tm2=setTimeout(()=>{if(best&&best.coords.accuracy<=soft)fin()},7000)});
 const locOk=()=>!!lastPos&&lastPos.acc<=ACCMAX;
 const locMsg=()=>((scr==='code'||scr==='qr')&&pingMsg&&locOk())?pingMsg:lastPos?(locOk()?'📍 Location ready (about '+Math.round(lastPos.acc)+' m accuracy)':'📍 Your device can only find your location roughly ('+Math.round(lastPos.acc)+' m). Use a phone with GPS.'):permState==='granted'?'📍 Getting your location…':permState==='denied'?'📍 Location is blocked for this site. Tap the lock icon next to the address > Location > Allow, then tap \u201cAllow location\u201d.':'📍 Tap \u201cAllow location\u201d so we can confirm you are in class.';
 const showLoc=txt=>{const e=$('#loc');if(e)e.textContent=txt||locMsg();const ab=$('#allowloc');if(ab)ab.hidden=locOk()};
@@ -174,8 +174,8 @@ const locBox=()=>`<p class="s" id="loc" style="text-align:center">${locMsg()}</p
 const fetchQuiet=()=>{if(locBusy||(lastPos&&Date.now()-lastPos.at<9e4))return;locBusy=true;getPos().then(p=>{lastPos=p;showLoc()},e=>showLoc('📍 '+e.message)).finally(()=>{locBusy=false})};
 const initLoc=()=>{if(permState==='granted')return fetchQuiet();if(permAsked||!navigator.permissions||!navigator.geolocation)return;permAsked=true;
  navigator.permissions.query({name:'geolocation'}).then(r=>{const sync=()=>{permState=r.state;if(r.state==='granted')fetchQuiet();showLoc()};r.onchange=sync;sync()}).catch(()=>{permAsked=false})};
-const posNow=async()=>{if(typeof liveFix!=='undefined'&&liveFix&&liveFix.acc<=100&&Date.now()-liveFix.at<15000)return liveFix;if(lastPos&&lastPos.acc<=50&&Date.now()-lastPos.at<9e4)return lastPos;
- if(permState==='granted'||lastPos){lastPos=await getPos();return lastPos}
+const posNow=async(target=40,soft=100)=>{if(typeof liveFix!=='undefined'&&liveFix&&liveFix.acc<=100&&Date.now()-liveFix.at<15000)return liveFix;if(lastPos&&lastPos.acc<=Math.min(50,target)&&Date.now()-lastPos.at<9e4)return lastPos;
+ if(permState==='granted'||lastPos){lastPos=await getPos(target,soft);return lastPos}
  throw Error('Tap \u201cAllow location\u201d first, then try again.')};
 const dev=()=>{let d='';try{d=localStorage.getItem('dv')||''}catch(e){}if(d.length<20){d=b64(rnd(24)).replace(/[+/=]/g,'x');try{localStorage.setItem('dv',d)}catch(e){}}return d};
 
@@ -385,19 +385,38 @@ const qrBegin=(tok,sid)=>{qrTok=tok;qrSid=(sid||'').slice(0,40)||savedQrSid()||q
  api.qrResolve(tok).then(r=>{qrInfo=r;if(r&&r.ok){st={cls:r.class,sid:qrSid}}render();if(qrInfo&&qrInfo.ok&&qrSid&&!qrAuto&&scr==='qr'){qrAuto=1;__busy(1);act.qrmark().catch(x=>{note(x.message,'er');render()}).finally(()=>__busy(-1))}})};
 
 // ===== Geofence gate: runs the moment a student scans the QR (page opened on its own, not inside the main site) =====
+let gateStop=null;
 const gateRun=async tok=>{
- qrTok=tok;gate={s:'check'};render();__busy(1);
- try{
-  const pos=await getPos();lastPos=pos;
-  const r=await api.qrGate(tok,pos);
-  if(r&&r.ok){gate={s:'go'};render();
+ qrTok=tok;if(gateStop)gateStop();
+ gate={s:'check',note:'Starting\u2026'};render();
+ if(!window.isSecureContext||!navigator.geolocation){gate={s:'locked',msg:'This page cannot read your location. Open the link in Chrome or Safari, and make sure Location is on.'};render();return}
+ const t0=Date.now();let best=null,done=false,busy=false,wid=0,tm=0,iv=0;
+ const mk=p=>({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()});
+ const stop=()=>{done=true;try{navigator.geolocation.clearWatch(wid)}catch(e){}clearTimeout(tm);clearInterval(iv)};
+ gateStop=stop;
+ const lock=msg=>{if(done)return;stop();gate={s:'locked',msg};render()};
+ const status=t=>{gate.note=t;const e=$('#gacc');if(e)e.textContent=t};
+ const check=async()=>{
+  if(busy||done||!best)return;busy=true;const f=best;
+  let r;try{r=await api.qrGate(tok,f)}catch(e){r={ok:false,reason:'error',msg:e.message||String(e)}}
+  if(r&&!r.ok&&/not found|schema cache|does not exist|could not find/i.test(String(r.msg||'')))r={ok:false,reason:'setup',msg:'Attendance is not fully set up yet (a database update is missing). Please tell your course rep.'};
+  busy=false;if(done)return;
+  const waited=Date.now()-t0;
+  if(r&&r.ok){stop();gate={s:'go'};render();
    const u=String(r.portal).replace(/\/+$/,'')+'/?att='+encodeURIComponent(tok)+'&c='+encodeURIComponent(r.cid);
-   setTimeout(()=>location.replace(u),700)}
-  else gate={s:'locked',msg:(r&&r.msg)||'You cannot continue.'}
- }catch(e){gate={s:'locked',msg:e.message||String(e)}}
- __busy(-1);render()};
+   setTimeout(()=>location.replace(u),500);return}
+  // smart: a weak or doubtful reading is never treated as "too far" straight away - keep improving it first
+  if(r&&r.reason==='weak'&&waited<22000){status('Improving your GPS accuracy ('+Math.round(f.acc)+' m)\u2026 stay still for a moment.');return}
+  if(r&&r.reason==='far'&&f.acc>30&&waited<12000){status('Making sure of your position ('+Math.round(f.acc)+' m accuracy)\u2026');return}
+  lock((r&&r.msg)||'You cannot continue.')};
+ wid=navigator.geolocation.watchPosition(p=>{const f=mk(p);if(!best||f.acc<best.acc||Date.now()-best.at>6000)best=f;status('Location found ('+Math.round(f.acc)+' m accuracy). Checking\u2026');check()},
+  e=>{if(e&&e.code===1){permState='denied';lock(locErr(e))}},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+ // a fast rough reading from Wi-Fi / mobile network so the check starts straight away
+ navigator.geolocation.getCurrentPosition(p=>{if(!best){best=mk(p);status('Checking\u2026');check()}},()=>{},{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
+ iv=setInterval(check,2000);
+ tm=setTimeout(()=>lock('We could not get a clear GPS signal. Step outside or near a window, turn on precise location, then check again.'),25000)};
 const qrDo=async()=>{if(st.busy)return;const sid=((($('#qsid')||{}).value)||qrSid||'').trim();if(!sid)throw Error('Enter your student ID');qrSid=sid;try{localStorage.setItem('rr_qrsid',sid)}catch(e){}
- st.cls=qrInfo&&qrInfo.class;st.sid=sid;st.busy=1;render();try{const pos=await posNow();st.done=await api.markQr(qrTok,sid,pos);go('done')}finally{st.busy=0}};
+ st.cls=qrInfo&&qrInfo.class;st.sid=sid;st.busy=1;render();try{const lim=Math.min(100,Math.max(30,2*((qrInfo&&qrInfo.radius)||50)));const pos=await posNow(Math.min(40,lim));st.done=await api.markQr(qrTok,sid,pos);go('done')}finally{st.busy=0}};
 addEventListener('message',e=>{
  if(window.parent===window||e.source!==window.parent)return;const d=e.data||{};
  if(d.type==='namsa-portal'&&typeof d.url==='string'&&/^https:\/\//i.test(d.url)){try{portalUrl=new URL(d.url).href.replace(/\/+$/,'');portalCid=String(d.cid==null?'':d.cid).slice(0,80);localStorage.setItem('rr_portal',portalUrl);localStorage.setItem('rr_pcid',portalCid)}catch(x){}}
@@ -573,7 +592,8 @@ async function render(){
  ${back('Not you?','notyou')}${msg}</div>`;setTimeout(()=>{const c=$('#code');if(c)c.focus()},60);return}
  if(scr==='gate'){const g=gate||{s:'check'};
  a.innerHTML=`<div class="card" style="text-align:center"><h2>${g.s==='locked'?'\u{1F512} Locked out':g.s==='go'?'\u2705 You are in the attendance area':'Checking your location\u2026'}</h2>
- <p class="s">${g.s==='locked'?esc(g.msg):g.s==='go'?'Taking you to the main NAMSA site to sign in\u2026':'Allow location if your phone asks. Only people at the class can continue.'}</p>
+ <p class="s">${g.s==='locked'?esc(g.msg):g.s==='go'?'Taking you to the main NAMSA site to sign in\u2026':'Tap <b>Allow</b> when your phone asks for your location. Only people at the class can continue.'}</p>
+ ${g.s==='check'?`<p class="s" id="gacc" style="font-weight:600">${esc(g.note||'')}</p><button class="g" data-a="gateretry">Nothing happened? Tap here</button>`:''}
  ${g.s==='locked'?`${locBox()}<button data-a="gateretry">Check my location again</button>`:''}</div>`;return}
  if(scr==='qr'){const inf=qrInfo;
  a.innerHTML=`<div class="card"><h2>Attendance scan</h2>
@@ -635,7 +655,7 @@ const act={
  async chkid(){const id=normId($('#tid').value);if(!id)throw Error('Type a student ID to check');const r=await api.lookup(me.cls,id);note(r?id+' is on the class list: '+r.name+'.':id+' is NOT on the class list. Check the spelling, or check the ID column in your Excel file.',r?'ok':'er');render()},
  async addc(){const names=[...new Set($('#cn').value.split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean))];if(!names.length)throw Error('Enter at least one course name');if(names.some(n=>n.length>80))throw Error('Course names must be 80 characters or less');if(names.length>20)throw Error('Add 20 courses at most at a time');
   await api.addCourses(names);note(names.length+(names.length>1?' courses added':' course added'),'ok');render()},
- async open(b){curWeek=+$('#wk').value;RAD=+($('#rg')||{}).value||RAD;b.textContent='Getting your location…';const pos=await posNow();await api.open(b.dataset.id,curWeek,pos,RAD);msg='';render()},
+ async open(b){curWeek=+$('#wk').value;RAD=+($('#rg')||{}).value||RAD;b.textContent='Getting your location…';const pos=await posNow(25,75);await api.open(b.dataset.id,curWeek,pos,RAD);msg='';render()},
  async clr(b){const nm=b.dataset.n||'';const typed=await secureConfirm('Clear all attendance for “'+nm+'”?',nm);if(typed===null)return;await api.clear(b.dataset.id);note('Course data cleared','ok');render()},
  async wipe(){if(prompt('Type CLEAR to delete ALL attendance records for every class')!=='CLEAR')return;await api.wipe();note('All attendance data cleared','ok');render()},
  async close(b){await api.close(b.dataset.id);render()},
