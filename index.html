@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'unsafe-inline'; connect-src https://*.supabase.co; img-src data:; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'unsafe-inline'; connect-src https://*.supabase.co; img-src data:; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <title>Register Platform</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="supabase-js-2.45.4.js"></script>
 <style>
 :root{--bg:#f4f9ff;--card:#fff;--tx:#0f2438;--mut:#52667a;--pri:#1a6fe0;--pri2:#0e8a4f;--pt:#fff;--bd:#dbe7f3;--ok:#15803d;--er:#b91c1c;--g1:#d4e6ff;--g2:#d3f4e2;--sh:0 8px 28px rgba(30,50,120,.10);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#07141f;--card:#0f2233;--tx:#e6f1fa;--mut:#8fa8bd;--pri:#3b8bff;--pri2:#139a52;--bd:#1e3a50;--ok:#4ade80;--er:#f87171;--g1:#0f2d52;--g2:#0b3a2a;--sh:0 8px 28px rgba(0,0,0,.4)}}
@@ -104,18 +104,24 @@ button.g{background:transparent;color:var(--pri);border:1.5px solid var(--bd);bo
 </main>
 <div class="dot" id="adm" role="button" tabindex="0" aria-label="Admin"></div>
 <script>
-/* ---- three running stars: shows while anything you tapped is still working ---- */
+/* ---- three round arrows: shows while anything you tapped is still working or checking ---- */
 (function(){
  const css=document.createElement('style');
- css.textContent='#starbar{position:fixed;top:50%;left:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;background:rgba(20,22,34,.82);z-index:2147483647;opacity:0;transform:scale(.8);transition:opacity .2s,transform .2s;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.3)}#starbar.on{opacity:1;transform:scale(1)}#starbar .orb{position:absolute;inset:0;animation:starspin 1.1s linear infinite}#starbar i{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;font-style:normal;font-size:20px;line-height:22px;text-align:center;color:#ffd23d}#starbar i:nth-child(1){transform:rotate(0deg) translateY(-28px)}#starbar i:nth-child(2){transform:rotate(120deg) translateY(-28px)}#starbar i:nth-child(3){transform:rotate(240deg) translateY(-28px)}@keyframes starspin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){#starbar .orb{animation-duration:3s}}';
+ css.textContent='#starbar{position:fixed;top:50%;left:50%;width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:50%;background:rgba(20,22,34,.86);z-index:2147483647;opacity:0;transform:scale(.7);transition:opacity .22s,transform .22s;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.3)}#starbar.on{opacity:1;transform:scale(1)}#starbar .pulse{position:absolute;inset:16px;animation:arrowpulse 1.2s ease-in-out infinite}#starbar svg{width:100%;height:100%;display:block;animation:arrowspin 1.2s linear infinite}@keyframes arrowspin{to{transform:rotate(360deg)}}@keyframes arrowpulse{0%,100%{transform:scale(.62);opacity:.55}50%{transform:scale(1.18);opacity:1}}@media (prefers-reduced-motion:reduce){#starbar svg{animation-duration:3s}#starbar .pulse{animation:none}}';
  document.head.appendChild(css);
- const el=document.createElement('div');el.id='starbar';el.setAttribute('role','status');el.setAttribute('aria-label','Working');el.innerHTML='<div class="orb"><i>\u2605</i><i>\u2605</i><i>\u2605</i></div>';
+ const el=document.createElement('div');el.id='starbar';el.setAttribute('role','status');el.setAttribute('aria-label','Working');
+ el.innerHTML='<div class="pulse"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M52.7 35.6A21 21 0 0 1 32.7 53.0" fill="none" stroke="#ffd23d" stroke-width="4.2" stroke-linecap="round"/><path d="M33.0 59.5L24.7 53.3L32.5 46.5Z" fill="#ffd23d"/><path d="M18.5 48.1A21 21 0 0 1 13.5 22.1" fill="none" stroke="#ffd23d" stroke-width="4.2" stroke-linecap="round"/><path d="M7.7 19.1L17.2 15.1L19.2 25.2Z" fill="#ffd23d"/><path d="M24.8 12.3A21 21 0 0 1 49.8 20.9" fill="none" stroke="#ffd23d" stroke-width="4.2" stroke-linecap="round"/><path d="M55.3 17.4L54.0 27.7L44.3 24.3Z" fill="#ffd23d"/></svg></div>';
  document.body.appendChild(el);
- let n=0,t=0,fs=0;
+ let n=0,t=0,fs=0,shownAt=0,hideT=0;
+ const hide=()=>{clearTimeout(hideT);const wait=Math.max(0,shownAt+450-Date.now());hideT=setTimeout(()=>{if(n===0)el.classList.remove('on')},shownAt?wait:0)};
  window.__busy=d=>{n=Math.max(0,n+d);clearTimeout(t);clearTimeout(fs);
-  if(n>0){t=setTimeout(()=>el.classList.add('on'),120);fs=setTimeout(()=>{n=0;el.classList.remove('on')},60000)}else el.classList.remove('on')};
+  if(n>0){clearTimeout(hideT);t=setTimeout(()=>{shownAt=Date.now();el.classList.add('on')},150);fs=setTimeout(()=>{n=0;el.classList.remove('on')},60000)}else hide()};
+ /* quiet background updates (the radar, live code, QR) never show the arrows, only things you tapped */
+ const BG=/\/rpc\/(radar_scan|radar_ping|live_code|session_code|qr_token|namsa_save_location|namsa_save_location_status)/;
  const f=window.fetch;
- if(f)window.fetch=function(){window.__busy(1);let p;try{p=f.apply(this,arguments)}catch(e){window.__busy(-1);throw e}return p.finally(()=>window.__busy(-1))};
+ if(f)window.fetch=function(){let u='';try{const a=arguments[0];u=typeof a==='string'?a:(a&&a.url)||''}catch(e){}
+  if(BG.test(u))return f.apply(this,arguments);
+  window.__busy(1);let p;try{p=f.apply(this,arguments)}catch(e){window.__busy(-1);throw e}return p.finally(()=>window.__busy(-1))};
 })();
 const CFG={url:'https://veovcuveahclbkvtfzwc.supabase.co',key:'sb_publishable_gNffGLiAKkiv_bUSbAFsrg_ZKrf3lvw'};
 const $=s=>document.querySelector(s);
@@ -152,7 +158,8 @@ const locErr=e=>{const m=String(e&&e.message||''),c=e&&e.code;
  return 'Could not get your location. Tap \u201cAllow location\u201d to try again.'};
 let pingMsg='',lastPos=null,permState='unknown',permAsked=false,locBusy=false;
 // the browser's own geolocation API; if the precise (GPS) try times out or is unavailable, one quick retry with the rough (Wi-Fi) method, which laptops use
-const getPos=(target=40,soft=100)=>new Promise((res,rej)=>{
+const getPos=(target=40,soft=100)=>{window.__busy(1);return getPosRaw(target,soft).finally(()=>window.__busy(-1))};
+const getPosRaw=(target=40,soft=100)=>new Promise((res,rej)=>{
  if(!window.isSecureContext)return rej(Object.assign(Error(locErr({code:0,message:'secure origin'})),{code:0}));
  if(!navigator.geolocation)return rej(Error('This device or browser cannot share its location.'));
  const mk=p=>({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()});
@@ -366,6 +373,15 @@ let portalUrl='',portalCid='';try{portalUrl=localStorage.getItem('rr_portal')||'
 const savedQrSid=()=>{try{return localStorage.getItem('rr_qrsid')||''}catch(e){return ''}};
 let portalSynced=0;
 const qrUrl=tok=>location.origin+location.pathname.replace(/index\.html$/,'')+'?att='+encodeURIComponent(tok);
+/* The QR opens the MAIN SITE first (sign-in and dues check). Only if the main site is not linked yet does it fall back to this page. */
+const qrTarget=q=>{
+  try{
+    const base=String(q.portal||portalUrl||'').replace(/\/+$/,''),cid=q.cid||portalCid;
+    if(/^https:\/\//i.test(base)&&cid&&TRUSTED_PORTALS.includes(new URL(base).origin))
+      return base+'/?att='+encodeURIComponent(q.token)+'&c='+encodeURIComponent(cid);
+  }catch(e){}
+  return qrUrl(q.token);
+};
 const qrTick=()=>document.querySelectorAll('[data-qr]').forEach(async el=>{
  if(el.dataset.busy)return;
  const msgEl=el.querySelector('.qrmsg'),img=el.querySelector('.qrimg');
@@ -375,7 +391,7 @@ const qrTick=()=>document.querySelectorAll('[data-qr]').forEach(async el=>{
  try{
   if(portalUrl&&portalCid&&!portalSynced){portalSynced=1;try{await api.setPortal(portalUrl,portalCid)}catch(e){portalSynced=0}}
   const q=await api.qrToken(el.dataset.qr);RAD=q.radius||RAD;
-  img.style.display='block';img.innerHTML=QR.svg(qrUrl(q.token),{ec:'L'});const sv=img.firstChild;if(sv)sv.style.cssText='width:100%;height:auto;display:block';
+  img.style.display='block';img.innerHTML=QR.svg(qrTarget(q),{ec:'L'});const sv=img.firstChild;if(sv)sv.style.cssText='width:100%;height:auto;display:block';
   msgEl.innerHTML='Students scan this to mark attendance \u00b7 range '+esc(q.radius)+' m<br><b class="qrcd"></b>'+((q.portal_ok||(portalUrl&&portalCid))?'':'<br><b style="color:#b26a00">Open this committee once from the main NAMSA website so scanned students can be sent there.</b>');
   el.dataset.next=Date.now()+q.secs*1000+300}
  catch(e){msgEl.textContent='QR code unavailable: '+(e.message||e);el.dataset.next=Date.now()+5000}
@@ -390,9 +406,9 @@ const gateRun=async tok=>{
  qrTok=tok;if(gateStop)gateStop();
  gate={s:'check',note:'Starting\u2026'};render();
  if(!window.isSecureContext||!navigator.geolocation){gate={s:'locked',msg:'This page cannot read your location. Open the link in Chrome or Safari, and make sure Location is on.'};render();return}
- const t0=Date.now();let best=null,done=false,busy=false,wid=0,tm=0,iv=0;
+ window.__busy(1);const t0=Date.now();let best=null,done=false,busy=false,wid=0,tm=0,iv=0;
  const mk=p=>({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()});
- const stop=()=>{done=true;try{navigator.geolocation.clearWatch(wid)}catch(e){}clearTimeout(tm);clearInterval(iv)};
+ const stop=()=>{if(!done)window.__busy(-1);done=true;try{navigator.geolocation.clearWatch(wid)}catch(e){}clearTimeout(tm);clearInterval(iv)};
  gateStop=stop;
  const lock=msg=>{if(done)return;stop();gate={s:'locked',msg};render()};
  const status=t=>{gate.note=t;const e=$('#gacc');if(e)e.textContent=t};
@@ -417,9 +433,10 @@ const gateRun=async tok=>{
  tm=setTimeout(()=>lock('We could not get a clear GPS signal. Step outside or near a window, turn on precise location, then check again.'),25000)};
 const qrDo=async()=>{if(st.busy)return;const sid=((($('#qsid')||{}).value)||qrSid||'').trim();if(!sid)throw Error('Enter your student ID');qrSid=sid;try{localStorage.setItem('rr_qrsid',sid)}catch(e){}
  st.cls=qrInfo&&qrInfo.class;st.sid=sid;st.busy=1;render();try{const lim=Math.min(100,Math.max(30,2*((qrInfo&&qrInfo.radius)||50)));const pos=await posNow(Math.min(40,lim));st.done=await api.markQr(qrTok,sid,pos);go('done')}finally{st.busy=0}};
+const TRUSTED_PORTALS=['https://namsapu.com','https://www.namsapu.com'];   /* only these sites may send messages to this page */
 addEventListener('message',e=>{
- if(window.parent===window||e.source!==window.parent)return;const d=e.data||{};
- if(d.type==='namsa-portal'&&typeof d.url==='string'&&/^https:\/\//i.test(d.url)){try{portalUrl=new URL(d.url).href.replace(/\/+$/,'');portalCid=String(d.cid==null?'':d.cid).slice(0,80);localStorage.setItem('rr_portal',portalUrl);localStorage.setItem('rr_pcid',portalCid)}catch(x){}}
+ if(window.parent===window||e.source!==window.parent||!TRUSTED_PORTALS.includes(e.origin))return;const d=e.data||{};
+ if(d.type==='namsa-portal'&&typeof d.url==='string'&&/^https:\/\//i.test(d.url)){try{if(new URL(d.url).origin!==e.origin)return;portalUrl=new URL(d.url).href.replace(/\/+$/,'');portalCid=String(d.cid==null?'':d.cid).slice(0,80);localStorage.setItem('rr_portal',portalUrl);localStorage.setItem('rr_pcid',portalCid)}catch(x){}}
  if(d.type==='namsa-attend'&&typeof d.token==='string'&&d.token.length<80){try{e.source.postMessage({type:'namsa-attend-ack'},e.origin)}catch(x){}if(d.token!==qrTok||scr!=='qr')qrBegin(d.token,String(d.sid||''))}});
 {const p0=new URLSearchParams(location.search).get('att');if(p0&&p0.length<80){try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}qrTok=p0;if(window.parent===window){scr='gate';setTimeout(()=>gateRun(p0),0)}else{scr='qr';setTimeout(()=>qrBegin(p0,''),0)}}}
 const dslot=()=>Math.floor(Date.now()/3e4);
@@ -694,7 +711,7 @@ setInterval(()=>document.querySelectorAll('[data-live]').forEach(async el=>{
  el.style.setProperty('--p',Math.max(0,Math.min(1,left/3e4)));const cd=el.nextElementSibling;if(cd)cd.textContent='New code in '+Math.ceil(left/1e3)+'s'}),1000);
 {
 if(!window.isSecureContext)showErr('This page is not on a secure (https) link, so location sharing cannot work. Open the https address of the site.');
-if(CFG.url&&CFG.key&&!window.supabase)showErr('Could not load the Supabase library, so the site is running in demo mode. Check the internet connection, or whether something is blocking cdn.jsdelivr.net.');
+if(CFG.url&&CFG.key&&!window.supabase)showErr('Could not load the Supabase library, so the site is running in demo mode. Check the internet connection, and that the file supabase-js-2.45.4.js has been uploaded next to index.html.');
 else if(live)sb.rpc('lookup_student',{p_class:'x',p_sid:'x'}).then(r=>{if(r.error)showErr('Cannot reach the database: '+r.error.message+'. If this mentions permission or not found, check the Supabase link and run update-no-accounts.sql.')},e=>showErr('Cannot reach the database: '+e.message));
 render()}
 </script></body></html>
