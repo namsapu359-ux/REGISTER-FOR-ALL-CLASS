@@ -123,7 +123,7 @@ button.g{background:transparent;color:var(--pri);border:1.5px solid var(--bd);bo
   if(BG.test(u))return f.apply(this,arguments);
   window.__busy(1);let p;try{p=f.apply(this,arguments)}catch(e){window.__busy(-1);throw e}return p.finally(()=>window.__busy(-1))};
 })();
-const CFG={url:'https://veovcuveahclbkvtfzwc.supabase.co',key:'sb_publishable_gNffGLiAKkiv_bUSbAFsrg_ZKrf3lvw'};
+const CFG={url:'https://yfvrydwdhlahjogtbzdz.supabase.co',key:'sb_publishable_6sZ3WpuqmrXrxyuEvOaaMg_yOtpKTkN'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const live=!!(CFG.url&&CFG.key&&window.supabase);
@@ -368,7 +368,7 @@ const QR=(()=>{
 
 
 // ===== QR attendance =====
-// Course rep: a QR code that changes every 20 minutes. Student: scan, sign in on the main site, then it is marked here.
+// Course rep: a QR code that changes every 45 minutes. Student: scan, sign in on the main site, then it is marked here.
 let portalUrl='',portalCid='';try{portalUrl=localStorage.getItem('rr_portal')||'';portalCid=localStorage.getItem('rr_pcid')||''}catch(e){}
 const savedQrSid=()=>{try{return localStorage.getItem('rr_qrsid')||''}catch(e){return ''}};
 let portalSynced=0;
@@ -439,7 +439,7 @@ addEventListener('message',e=>{
  if(d.type==='namsa-portal'&&typeof d.url==='string'&&/^https:\/\//i.test(d.url)){try{if(new URL(d.url).origin!==e.origin)return;portalUrl=new URL(d.url).href.replace(/\/+$/,'');portalCid=String(d.cid==null?'':d.cid).slice(0,80);localStorage.setItem('rr_portal',portalUrl);localStorage.setItem('rr_pcid',portalCid)}catch(x){}}
  if(d.type==='namsa-attend'&&typeof d.token==='string'&&d.token.length<80){try{e.source.postMessage({type:'namsa-attend-ack'},e.origin)}catch(x){}if(d.token!==qrTok||scr!=='qr')qrBegin(d.token,String(d.sid||''))}});
 {const p0=new URLSearchParams(location.search).get('att');if(p0&&p0.length<80){try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}qrTok=p0;if(window.parent===window){scr='gate';setTimeout(()=>gateRun(p0),0)}else{scr='qr';setTimeout(()=>qrBegin(p0,''),0)}}}
-const dslot=()=>Math.floor(Date.now()/3e4);
+const dslot=()=>Math.floor(Date.now()/4.5e4);
 const dist=(a,b)=>{const R=6371e3,r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng-a.lng)/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
 const needAcc=p=>{if(!p||!(p.acc<=ACCMAX))throw Error('Your device can only find your location roughly'+(p&&p.acc?' (about '+Math.round(p.acc)+' m off)':'')+'. Use a phone with GPS, turn on precise location, and try again.')};
 const dcode=(s,k)=>String(100000+Math.abs([...s+':'+k].reduce((a,c)=>(a*31+c.charCodeAt(0))|0,7))%900000);
@@ -503,7 +503,7 @@ const api={
   const r=await sb.rpc('session_marks',{p_session:s.id});if(r.error)throw Error(r.error.message);
   return (r.data||[]).map(a=>({name:a.name||a.sid,sid:a.sid,t:Date.parse(a.t)}))},
  async liveCode(cid){
-  if(!live){const s=D.sess.find(s=>s.course===cid&&s.closes>Date.now());if(!s)throw Error('No open session');return{code:dcode(s.secret,dslot()),left:30-Math.floor(Date.now()/1e3)%30,end:Math.ceil((s.closes-Date.now())/1e3)}}
+  if(!live){const s=D.sess.find(s=>s.course===cid&&s.closes>Date.now());if(!s)throw Error('No open session');return{code:dcode(s.secret,dslot()),left:45-Math.floor(Date.now()/1e3)%45,end:Math.ceil((s.closes-Date.now())/1e3)}}
   const r=await sb.rpc('live_code',{p_course:cid});if(r.error)throw r.error;return{code:r.data.code,left:r.data.secs,end:r.data.session_secs}},
  async exported(cid){if(!live){D.exp[cid]=1;return}const r=await sb.rpc('mark_exported',{p_course:cid});if(r.error)throw Error(r.error.message)},
  async clear(cid){
@@ -628,7 +628,7 @@ async function render(){
  if(scr==='repHome'){const cs=await api.courses(),n=await api.rosterCount(),smp=n?await api.rosterSample():[];let h='';
   for(const c of cs){const s=await api.active(c.id);h+=`<div class="card" style="background:var(--bg)"><b>${esc(c.name)}</b>`;
    const dl=`<button class="sm g" data-a="viewreg" data-id="${esc(c.id)}" data-n="${esc(c.name)}">View register</button><button class="sm g" data-a="xls" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Download Excel</button><button class="sm g" data-a="clr" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Clear semester data</button><button class="sm g" data-a="delc" data-id="${esc(c.id)}" data-n="${esc(c.name)}">Delete course</button>`;
-   if(s){const rows=await api.list(s);h+=`<div class="code" data-live="${esc(c.id)}" data-sid="${esc(s.id)}" data-wk="${esc(s.week)}" data-exp="0">······</div><p class="s" style="text-align:center"></p><p class="s" style="text-align:center">Week ${esc(s.week)}: this code changes every 30 seconds. The QR code changes every 20 minutes. Attendance stays open for 30 minutes. ${rows.length} marked so far.</p><div class="qrbox" data-qr="${esc(c.id)}" data-next="0" style="text-align:center;margin:10px 0"><div class="qrimg" style="width:min(270px,82%);margin:0 auto;background:#fff;padding:6px;border-radius:12px"></div><div class="s qrmsg" style="margin:6px 0 0">Preparing the QR code…</div></div><div class="tw"><table>${rows.slice(-8).reverse().map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.sid)}</td><td>${hhmm(r.t)}</td></tr>`).join('')}</table></div><button class="sm" data-a="repHome">Refresh</button>${dl}<button class="sm g" data-a="close" data-id="${esc(c.id)}">Close</button>`}
+   if(s){const rows=await api.list(s);h+=`<div class="code" data-live="${esc(c.id)}" data-sid="${esc(s.id)}" data-wk="${esc(s.week)}" data-exp="0">······</div><p class="s" style="text-align:center"></p><p class="s" style="text-align:center">Week ${esc(s.week)}: this code changes every 45 seconds. The QR code changes every 45 minutes. Attendance stays open for 30 minutes. ${rows.length} marked so far.</p><div class="qrbox" data-qr="${esc(c.id)}" data-next="0" style="text-align:center;margin:10px 0"><div class="qrimg" style="width:min(270px,82%);margin:0 auto;background:#fff;padding:6px;border-radius:12px"></div><div class="s qrmsg" style="margin:6px 0 0">Preparing the QR code…</div></div><div class="tw"><table>${rows.slice(-8).reverse().map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.sid)}</td><td>${hhmm(r.t)}</td></tr>`).join('')}</table></div><button class="sm" data-a="repHome">Refresh</button>${dl}<button class="sm g" data-a="close" data-id="${esc(c.id)}">Close</button>`}
    else h+=`<br><button class="sm" data-a="open" data-id="${esc(c.id)}">Accept &amp; open</button>${dl}`;h+='</div>'}
   const upl=`<textarea id="rt" rows="5" placeholder="S001, Ama Mensah&#10;S002, Kojo Boateng"></textarea><input id="rf" type="file" accept=".xlsx,.xls,.csv,.txt" style="margin-top:8px"><button data-a="rsave">Save class list</button>`;
   a.innerHTML=`${msg}<div class="card wide"><h2>Class</h2><div>${tags(me.cls)}<span class="tag">Semester ${esc(me.sem||1)}</span></div>${locBox()}</div>
@@ -636,7 +636,7 @@ async function render(){
   <div class="card wide"><h2>📡 Radar</h2><p class="s" id="radarInfo"></p><canvas id="radar" width="320" height="320" style="display:block;margin:6px auto;max-width:100%;border-radius:50%"></canvas><div id="radarList" class="s"></div></div>
   <div class="card"><h2>Add courses</h2><p class="s">Add the courses your class is doing in <b>semester ${esc(me.sem||1)}</b>. One per line, or separated by commas.</p><textarea id="cn" rows="3" placeholder="Basic Nursing&#10;Medicine"></textarea><button data-a="addc">Add courses</button></div>
   <div class="card"><h2>Class list</h2>${n&&!editRt?`<p class="s">✓ ${n} students saved. This one list is used for every course, so you never upload it again.</p><div class="tw"><table>${smp.map(r=>`<tr><td>${esc(r.student_id)}</td><td>${esc(r.full_name)}</td></tr>`).join('')}</table></div><p class="s">This is how the first students were read. Their ID must match what they type.</p><label>Check a student ID</label><input id="tid" autocomplete="off" autocapitalize="characters"><button class="sm" data-a="chkid">Check</button><button class="g" data-a="editrt">Update class list</button>`:`<p class="s">Upload an Excel (.xlsx) or CSV file with a Student ID column and a Name column, and it saves straight away. Or paste lines below, one per line: StudentID, Full name. You only do this once: it is used for every course.${n?' <b>A new file REPLACES the current list; it is not added on.</b>':''}</p>${upl}${n?back('Cancel','editrt'):''}`}</div>
-  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div><div><label>Range (meters)</label><select id="rg">${opt(Array.from({length:19},(_,i)=>10+i*5),RAD)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, a 4-digit code appears and changes every 30 seconds. As soon as a student shows green on your radar (inside your range), they can type the code or scan the QR code and are marked straight away. The QR code changes every 20 minutes. Open it inside the classroom and allow location when asked. The radar above shows who is in range. Attendance stays open for 30 minutes; after that you must open it again.</p></div>`:''}${h}${back('Sign out','out')}`}
+  ${cs.length?`<div class="card wide"><h2>Open attendance</h2><div class="row"><div><label>Week</label><select id="wk">${opt(Array.from({length:20},(_,i)=>i+1),curWeek)}</select></div><div><label>Range (meters)</label><select id="rg">${opt(Array.from({length:19},(_,i)=>10+i*5),RAD)}</select></div></div><p class="s" style="margin-top:10px">Each time you tap Accept &amp; open, a 4-digit code appears and changes every 45 seconds. As soon as a student shows green on your radar (inside your range), they can type the code or scan the QR code and are marked straight away. The QR code changes every 45 minutes. Open it inside the classroom and allow location when asked. The radar above shows who is in range. Attendance stays open for 30 minutes; after that you must open it again.</p></div>`:''}${h}${back('Sign out','out')}`}
  if(scr==='admin'){const x=await api.stats(),reps=await api.listReps();a.innerHTML=`${msg}<div class="card"><h2>Create a course rep account</h2><p class="s">The rep signs in with this email and password using "I am a course rep".</p>
   <label>Full name</label><input id="rn" autocomplete="off"><label>Email</label><input id="re" type="email" autocomplete="off"><label>Password (8+ characters)</label><input id="rp" type="password" autocomplete="new-password">
   <label>Rep's class</label><div class="row"><div><select id="ap">${opt(PROG,sel.program)}</select></div><div><select id="ai">${opt(INTK,sel.intake)}</select></div><div><select id="ab">${opt(BATCH,sel.batch)}</select></div><div><select id="al">${opt(LV,sel.level)}</select></div></div>
@@ -702,13 +702,13 @@ setInterval(()=>document.querySelectorAll('[data-live]').forEach(async el=>{
  const finish=async why=>{el.dataset.done=1;el.textContent='······';let n='';try{n=' '+(await api.list({id:el.dataset.sid})).length+' student(s) marked for week '+el.dataset.wk+'.'}catch(e){}note((why||'Attendance has closed.')+n+' To take attendance again, open the course again.');render()};
  const now=Date.now();
  if(+el.dataset.send&&now>=+el.dataset.send)return finish('The attendance session has ended.');
- if(now>=+el.dataset.exp){          // time for the next code (it changes every 30 seconds)
+ if(now>=+el.dataset.exp){          // time for the next code (it changes every 45 seconds)
   if(el.dataset.busy)return;el.dataset.busy=1;
   try{const c=await api.liveCode(el.dataset.live);el.textContent=String(c.code).replace(/\D/g,'').slice(-4);el.classList.remove('flip');void el.offsetWidth;el.classList.add('flip');el.dataset.exp=Date.now()+c.left*1e3;el.dataset.send=Date.now()+c.end*1e3;el.dataset.busy=''}
   catch(e){el.dataset.busy='';if(/open|ended|expired/i.test(String((e&&e.message)||e)))return finish('This attendance session has ended.');el.dataset.exp=Date.now()+3000;return}
  }
  const left=Math.max(0,+el.dataset.exp-Date.now());
- el.style.setProperty('--p',Math.max(0,Math.min(1,left/3e4)));const cd=el.nextElementSibling;if(cd)cd.textContent='New code in '+Math.ceil(left/1e3)+'s'}),1000);
+ el.style.setProperty('--p',Math.max(0,Math.min(1,left/4.5e4)));const cd=el.nextElementSibling;if(cd)cd.textContent='New code in '+Math.ceil(left/1e3)+'s'}),1000);
 {
 if(!window.isSecureContext)showErr('This page is not on a secure (https) link, so location sharing cannot work. Open the https address of the site.');
 if(CFG.url&&CFG.key&&!window.supabase)showErr('Could not load the Supabase library, so the site is running in demo mode. Check the internet connection, and that the file supabase-js-2.45.4.js has been uploaded next to index.html.');
