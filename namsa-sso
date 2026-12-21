@@ -15,8 +15,8 @@
    To switch the automatic part off on a page, put  <script>window.NAMSA_MANUAL=true</script>  before this line.
    ===================================================================== */
 const NAMSA_CONFIG = {
-  supabaseUrl: "https://veovcuveahclbkvtfzwc.supabase.co",   // this committee's Supabase project
-  anonKey: "THIS-COMMITTEES-PUBLISHABLE-KEY",                    // its PUBLIC key (never the service key)
+  supabaseUrl: "https://yfvrydwdhlahjogtbzdz.supabase.co",   // this committee's Supabase project
+  anonKey: "sb_publishable_6sZ3WpuqmrXrxyuEvOaaMg_yOtpKTkN",    // its PUBLIC key (never the service key)
   mainOrigins: ["https://namsapu.com", "https://www.namsapu.com", "https://namsapu359-ux.github.io"],   // every address the portal can be opened from
   mainUrl: "https://namsapu.com/",                               // where "Back to the portal" goes
   homeUrl: "../index.html"                                       // the committee's home page, written from the auth folder
